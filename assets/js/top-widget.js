@@ -31,6 +31,9 @@
      parsed.querySelectorAll('script, iframe, object, embed').forEach(function (node) { node.remove(); });
      widget.replaceChildren.apply(widget, Array.prototype.slice.call(parsed.body.childNodes).map(function (node) { return document.importNode(node, true); }));
      if (window.WPSeenPublicCounts && typeof window.WPSeenPublicCounts.register === 'function') window.WPSeenPublicCounts.register(widget);
+     if (Array.isArray(data.weekly_hot_post_ids)) {
+      document.dispatchEvent(new CustomEvent('wpSeenWeeklyHotUpdated', { detail: { postIds: data.weekly_hot_post_ids } }));
+     }
     }).catch(function () {});
    })).finally(function () { busy = false; });
   }

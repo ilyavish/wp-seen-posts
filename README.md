@@ -14,7 +14,7 @@ A lightweight WordPress plugin that gives archive feeds local Seen/Unseen state.
 - On an all-Seen P2 or Query Loop page, that same bootstrap keeps the two-card preview visible before footer scripts run.
 - A compact caught-up status appears only after pagination is genuinely exhausted; the toolbar remains the single reveal control.
 - On the standard posts home, a small cached public post-ID index is embedded with the page and locates the first archive page that can contain an Unseen post. The head bootstrap starts that exact page request immediately, then the full engine reuses its response. The index must exactly match the currently rendered page before any page is skipped; WordPress REST refreshes it only as a safe fallback.
-- Seen history stays in the browser: the index contains only public post IDs, and no personal Seen IDs or history are sent to WordPress.
+- Seen history stays in the browser: the index contains only public post IDs, and the feed does not transmit personal history. Opening the collection panel sends selected IDs to a read-only metadata endpoint; it stores no personal collections.
 - On other archives or whenever index validation fails, up to six same-origin archive pages are warmed in one bounded parallel batch; the companion loader still parses and inserts them in exact order until unseen content or the true end is reached.
 - Failed or unsupported warm-up requests fall back to the companion loader's normal fetch, and no warm-up runs while an Unseen card is already available.
 - Automatic unseen discovery observes temporarily disabled infinite-scroll controls and resumes as soon as the loader settles, rather than stopping between pages.
@@ -104,6 +104,40 @@ Show seen restarts the current archive at page 1, displays both seen and unseen 
 
 Active widgets refresh their complete ranked list through a public read-only REST route after page load and every five minutes while visible. Identical widget requests are shared. Ranking results retain the existing five-minute server cache; displayed counts remain lifetime totals. A failed refresh leaves the current list intact. Clear the full-page cache once after installing so pages include the refresh script and widget wrapper.
 
-## Unseen viewport discovery (1.4.6)
+Weekly fire is intentionally rarer than the Top Seen list. A post becomes eligible after 24 hours and five weekly Seen events, must reach at least half the eligible weekly leader's total, and must be the strongest qualifying post from its publication date. At most three posts receive fire. The weekly widget retains its objective ranked list and lifetime eye totals, adds fire only to qualified entries, and sends the authoritative fire set to cached feed counters during its live refresh.
 
-When a returning reader's current archive page contains only Seen posts, discovery stays in one automatic run until roughly one viewport of Unseen content is ready, the feed ends, a loader fallback is required, or the eight-page safety limit is reached. The status remains visible for the entire run and reports partial results while additional pages load. Indexed jumps validate fetched archive HTML against current browser history, skip stale all-Seen cache pages, and prewarm the following page when the target result is sparse. One clearly labelled Previously seen card prevents a blank initial feed without presenting old content as new.
+## Unseen viewport discovery (1.4.7)
+
+When a returning reader's current archive page contains only Seen posts, discovery stays in one automatic run until roughly one viewport of Unseen content is ready, the feed ends, a loader fallback is required, or the eight-page safety limit is reached. The status remains visible for the entire run and reports partial results while additional pages load. Indexed jumps validate fetched archive HTML against current browser history, skip stale all-Seen cache pages, and prewarm the following page when the target result is sparse. One clearly labelled Previously seen card prevents a blank initial feed without presenting old content as new. Later Load More requests also continue automatically across Seen-only archive pages, so one user action produces new visible content instead of returning the same button.
+
+### Large-history fetch path (1.4.9)
+
+Since 1.4.10, the default returning feed hides all previously Seen cards, including the old preview. Discovery starts immediately, with a compact reserved area and a 400 ms delay before loading text appears. Partial results remain visible during discovery; exhaustion shows the caught-up message. The legacy preview setting remains available to integrations that explicitly enable it.
+
+Since 1.4.11, Show/Hide Seen switches in place when the archive has no missing pages. Showing Seen after an indexed jump or a directly opened paginated archive still restarts at the archive beginning to recover omitted posts. In that case, loaded posts are revealed immediately and the button reads “Opening seen posts…” while navigation begins. This is not a background download of all history. Hiding Seen remains local; neither toggle itself registers public views. Server page-cache configuration is independent of this plugin release.
+
+The exact indexed target request now begins in the early head bootstrap, ahead of ordinary render-blocking styles, with high fetch priority. Public archive responses expose only their already-public post IDs in `X-WP-Seen-Post-Ids` and a tiny cached HTML metadata tag; a matching warmed response bypasses the extra validation DOM parse, while missing or stale metadata retains the safe full-document fallback. Private Seen history remains browser-local. Browser-only diagnostics are available in `window.WPSeenPostsTiming` and as `wp-seen-posts:*` Performance marks; they are never sent to WordPress.
+
+## Saved Posts (1.5.0)
+
+A third toolbar button opens a private, browser-local panel with Saved, Seen and Unseen tabs. Confirmed WP ULike post votes add/remove saved IDs, using the existing anonymous visitor token. Seen reset does not clear saved likes. Single posts also offer the panel.
+
+No WP ULike files are modified, no Pro license or login is required, and no private collection is stored on the server. Public metadata is fetched in pages of 20 only when the panel opens. Browser storage is required for persistence; clearing it resets this collection. Old guest votes are not imported by IP because an IP can represent multiple visitors. Tracking begins after installation.
+
+Tested with WP ULike 5.2.4 native successful CounterUpdated events, including successful like/unlike, failed votes, reload persistence, independent seen reset, pagination, keyboard tabs, and a 390px mobile layout.
+
+## 1.5.1
+
+- Rename Saved Posts to Liked Posts while preserving existing visitor IDs and collections.
+- Replace the modal/tabs with an inline native P2 feed, fetched five posts at a time on demand.
+- Back to feed restores the original cards without reloading. Seen filters/history remain independent.
+- Confirmed unlikes remove cards immediately. Existing Read more expansion and nearby video warming work in the liked feed.
+- Public rendering excludes drafts, private posts, and password-protected content; responses are never publicly cached.
+
+## 1.5.2
+
+Restore the public eye/view counter on liked-feed excerpts using the existing counter service. Place it outside expandable content so Read more retains it. Preserve independent personal Seen state and batch count reads.
+
+## 1.5.3
+
+Show tapped badge descriptions outside the mobile scrolling shelf to avoid clipping. Re-tapping, tapping outside, or Escape dismisses the explanation. Desktop hover remains unchanged; no added requests or dependencies.

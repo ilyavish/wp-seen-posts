@@ -15,7 +15,7 @@ if ( ! defined( 'ABSPATH' ) ) {
 }
 
 final class Gamification {
-	public const SCHEMA_VERSION        = '1.0.1';
+	public const SCHEMA_VERSION        = '1.0.2';
 	public const SCHEMA_VERSION_OPTION = 'wp_seen_posts_gamification_schema_version';
 	public const REST_NAMESPACE        = 'wp-seen-posts/v1';
 	public const REST_ROUTE            = '/progress';
@@ -27,6 +27,10 @@ final class Gamification {
 
 	/** Register the anonymous aggregate endpoint. */
 	public static function init(): void {
+		add_action( 'wp_ulike_data_inserted', array( __CLASS__, 'record_successful_vote' ) );
+		add_action( 'wp_ulike_data_updated', array( __CLASS__, 'record_successful_vote' ) );
+		add_action( 'wp_ajax_hmv_vote_progress', array( __CLASS__, 'voting_progress' ) );
+		add_action( 'wp_ajax_nopriv_hmv_vote_progress', array( __CLASS__, 'voting_progress' ) );
 		add_action( 'rest_api_init', array( __CLASS__, 'register_rest_route' ) );
 	}
 
@@ -44,6 +48,8 @@ final class Gamification {
 		$readers_sql = "CREATE TABLE {$readers_table} (
 			reader_hash char(64) NOT NULL,
 			unlocked_badges varchar(500) NOT NULL DEFAULT '',
+			liked_post_ids varchar(150) NOT NULL DEFAULT '',
+			likes_backfilled tinyint(1) NOT NULL DEFAULT 0,
 			created_date date NOT NULL,
 			updated_date date NOT NULL,
 			PRIMARY KEY  (reader_hash)
@@ -149,7 +155,7 @@ final class Gamification {
 	 * @param array<int,string> $badge_keys Valid badge keys.
 	 * @return array{new_reader:bool,new_badges:array<int,string>}|\WP_Error
 	 */
-	public static function record_reader_badges( string $reader_hash, array $badge_keys ) {
+	public static function record_reader_badges( string $reader_hash, array $badge_keys, ?array $vote = null ) {
 		global $wpdb;
 
 		if ( ! preg_match( '/^[a-f0-9]{64}$/D', $reader_hash ) ) {
@@ -178,9 +184,9 @@ final class Gamification {
 			return self::database_error();
 		}
 
-		$stored = $wpdb->get_var(
+		$stored = $wpdb->get_row(
 			$wpdb->prepare(
-				'SELECT unlocked_badges FROM ' . self::readers_table() . ' WHERE reader_hash = %s FOR UPDATE',
+				'SELECT unlocked_badges, liked_post_ids, likes_backfilled FROM ' . self::readers_table() . ' WHERE reader_hash = %s FOR UPDATE',
 				$reader_hash
 			)
 		);
@@ -189,15 +195,33 @@ final class Gamification {
 			return self::database_error();
 		}
 
-		$existing   = self::decode_badge_keys( (string) $stored );
+		$existing = self::decode_badge_keys( (string) $stored->unlocked_badges );
+		$ids = array_values( array_filter( array_map( 'absint', explode( ',', $stored->liked_post_ids ) ) ) );
+		$backfilled = (bool) $stored->likes_backfilled;
+		if ( null !== $vote && ! in_array( 'state_approved', $existing, true ) ) {
+			// Read historical account votes only once, inside the same reader lock.
+			$user_id = isset( $vote['user_id'] ) ? absint( $vote['user_id'] ) : 0;
+			if ( $user_id && ! $backfilled && isset( $vote['historical_ids'] ) ) {
+				$historical = self::historical_account_likes( $user_id, $vote['historical_ids'] );
+				if ( null !== $historical ) {
+					$ids = array_values( array_unique( array_merge( $ids, $historical ) ) );
+					$backfilled = true;
+				}
+			}
+			$ids = self::apply_vote( $ids, $vote );
+			if ( count( $ids ) >= 5 ) $badge_keys[] = 'state_approved';
+		}
+		$ids = array_slice( $ids, 0, 5 );
 		$new_badges = array_values( array_diff( $badge_keys, $existing ) );
 		$all_badges = array_values( array_unique( array_merge( $existing, $new_badges ) ) );
 
-		if ( $new_badges ) {
+		if ( $new_badges || implode( ',', $ids ) !== $stored->liked_post_ids || $backfilled !== (bool) $stored->likes_backfilled ) {
 			$updated = $wpdb->query(
 				$wpdb->prepare(
-					'UPDATE ' . self::readers_table() . ' SET unlocked_badges = %s, updated_date = %s WHERE reader_hash = %s',
+					'UPDATE ' . self::readers_table() . ' SET unlocked_badges = %s, liked_post_ids = %s, likes_backfilled = %d, updated_date = %s WHERE reader_hash = %s',
 					self::encode_badge_keys( $all_badges ),
+					implode( ',', $ids ),
+					(int) $backfilled,
 					$today,
 					$reader_hash
 				)
@@ -239,7 +263,76 @@ final class Gamification {
 		return array(
 			'new_reader' => 1 === (int) $inserted,
 			'new_badges' => $new_badges,
+			'likes' => count( $ids ),
+			'earned' => in_array( 'state_approved', $all_badges, true ),
 		);
+	}
+
+	/** Match the browser visitor profile used by Liked Posts, including when logged in. */
+	private static function voting_reader_hash(): string {
+		$token = isset( $_COOKIE['wp_seen_reader'] ) && is_string( $_COOKIE['wp_seen_reader'] ) ? $_COOKIE['wp_seen_reader'] : '';
+		return preg_match( '/^[a-f0-9]{32,128}$/D', $token ) ? hash_hmac( 'sha256', $token, wp_salt( 'auth' ) ) : '';
+	}
+
+	/** Runs only after WP ULike has successfully persisted a post vote. */
+	public static function record_successful_vote( $data ): void {
+		if ( ! is_array( $data ) || 'post' !== ( $data['type'] ?? '' ) || empty( $data['item_id'] ) ) return;
+		if ( ! in_array( $data['status'] ?? '', array( 'like', 'unlike', 'dislike', 'undislike' ), true ) ) return;
+		$user_id = get_current_user_id();
+		if ( $user_id && (string) $user_id !== (string) ( $data['user_id'] ?? '' ) ) return;
+		$hash = self::voting_reader_hash();
+		if ( ! $hash ) return;
+		self::record_reader_badges( $hash, array(), array(
+			'id' => absint( $data['item_id'] ), 'liked' => 'like' === $data['status'], 'user_id' => $user_id,
+		) );
+	}
+
+	/** Bounded set: duplicate likes and unlike/re-like cannot inflate progress. */
+	public static function apply_vote( array $ids, array $vote ): array {
+		$ids = array_values( array_unique( array_filter( array_map( 'absint', $ids ) ) ) );
+		$id = isset( $vote['id'] ) ? absint( $vote['id'] ) : 0;
+		if ( $id ) {
+			$ids = array_values( array_diff( $ids, array( $id ) ) );
+			if ( ! empty( $vote['liked'] ) ) $ids[] = $id;
+		}
+		return array_slice( $ids, 0, 5 );
+	}
+
+	/** Private, cache-independent read. No client-supplied vote IDs are accepted. */
+	public static function voting_progress(): void {
+		nocache_headers();
+		header( 'Cache-Control: private, no-store, max-age=0' );
+		$hash = self::voting_reader_hash();
+		if ( ! $hash ) wp_send_json_error( array( 'message' => 'Reader identity unavailable.' ), 400 );
+		$raw_ids = isset( $_POST['liked_ids'] ) && is_string( $_POST['liked_ids'] ) ? json_decode( wp_unslash( $_POST['liked_ids'] ), true ) : null;
+		$vote = array( 'user_id' => get_current_user_id() );
+		if ( is_array( $raw_ids ) && count( $raw_ids ) <= 500 ) $vote['historical_ids'] = $raw_ids;
+		$result = self::record_reader_badges( $hash, array(), $vote );
+		if ( is_wp_error( $result ) ) wp_send_json_error( array( 'message' => 'Progress unavailable.' ), 503 );
+		wp_send_json_success( array( 'likes' => $result['likes'], 'earned' => $result['earned'] ) );
+	}
+
+	/** Backfill this browser profile once, verifying each candidate against account votes.
+	 * Unsupported/mid-migration stores remain pending rather than importing ambiguous votes.
+	 */
+	private static function historical_account_likes( int $user_id, array $profile_ids ): ?array {
+		global $wpdb;
+		if ( ! function_exists( 'wp_ulike' ) || $user_id < 1 ) return null;
+		$profile_ids = array_values( array_unique( array_filter( array_map( 'absint', array_slice( $profile_ids, 0, 500 ) ) ) ) );
+		if ( ! $profile_ids ) return array();
+		$in = implode( ',', $profile_ids );
+		$mode = function_exists( 'wp_ulike_pulse_read_mode' ) ? wp_ulike_pulse_read_mode() : 'legacy';
+		if ( 'legacy' === $mode ) {
+			$table = $wpdb->prefix . 'ulike';
+			$sql = $wpdb->prepare( "SELECT DISTINCT v.post_id FROM {$table} v WHERE v.user_id = %s AND v.post_id IN ({$in}) AND v.status = 'like' AND NOT EXISTS (SELECT 1 FROM {$table} newer WHERE newer.user_id = v.user_id AND newer.post_id = v.post_id AND newer.id > v.id) LIMIT 5", (string) $user_id );
+		} elseif ( 'pulse' === $mode && class_exists( '\WP_Ulike_Pulse_Schema' ) ) {
+			$table = \WP_Ulike_Pulse_Schema::table();
+			$sql = $wpdb->prepare( "SELECT DISTINCT v.item_id FROM {$table} v WHERE v.user_id = %s AND v.item_id IN ({$in}) AND v.item_type = 'post' AND v.engagement_kind = 'vote' AND v.engagement_key = 'like' AND v.status = 'active' AND NOT EXISTS (SELECT 1 FROM {$table} newer WHERE newer.user_id = v.user_id AND newer.item_id = v.item_id AND newer.item_type = v.item_type AND newer.engagement_kind = 'vote' AND (newer.date_time > v.date_time OR (newer.date_time = v.date_time AND newer.id > v.id))) LIMIT 5", (string) $user_id );
+		} else {
+			return null;
+		}
+		$ids = $wpdb->get_col( $sql );
+		return $wpdb->last_error ? null : array_values( array_unique( array_map( 'absint', $ids ) ) );
 	}
 
 	/** Return the exact aggregate unlock count for one known badge. */
@@ -367,6 +460,7 @@ final class Gamification {
 		}
 
 		$valid = self::valid_badge_keys();
+		unset( $valid['state_approved'] ); // Never accept this award from a browser claim.
 		$clean = array();
 		foreach ( $raw_keys as $raw_key ) {
 			if ( ! is_string( $raw_key ) || $raw_key !== sanitize_key( $raw_key ) || ! isset( $valid[ $raw_key ] ) ) {

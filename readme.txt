@@ -4,7 +4,7 @@ Tags: seen posts, unread, popular posts, analytics, p2
 Requires at least: 6.0
 Tested up to: 6.8
 Requires PHP: 7.4
-Stable tag: 1.4.6
+Stable tag: 1.6.1
 License: GPLv2 or later
 License URI: https://www.gnu.org/licenses/gpl-2.0.html
 
@@ -73,6 +73,41 @@ Infinite-scroll implementations may dispatch this event after appending posts:
 The supplied `posts` collection is initialized directly; the existing feed is not rescanned.
 
 == Changelog ==
+
+= 1.6.1 =
+* Match State Approved to the same browser visitor profile as Liked Posts, even when signed in.
+* Verify only that profile’s historical like IDs, using the latest WP ULike vote state.
+* Restore earned badges quietly on visits; celebrate only a new unlock following a vote.
+
+= 1.6.1 =
+* State Approved: five distinct confirmed positive WP ULike votes, awarded permanently on the server.
+* Reuse reader identity and badge storage; private account backfill, no IP-based guest import.
+* Fix mobile badge descriptions escaping clipped scrolling containers.
+
+= 1.4.11 =
+* Show/Hide Seen now switches immediately in place when no archive pages were omitted, avoiding an unnecessary full-page reload.
+* If skipped pages require an archive restart, reveal loaded posts immediately and display an explicit busy button before navigation; block repeated taps and restore the button after a back-forward-cache return.
+* Add pressed-state styling, touch feedback, and accessible toggle/busy states without changing view-count registration.
+
+= 1.4.10 =
+* Remove the previously Seen preview from the default returning feed.
+* Reserve a compact loading area and show discovery feedback only after 400 ms; fetching starts immediately.
+* Display unseen results as they arrive and show caught-up feedback when discovery finishes without results.
+
+= 1.4.9 =
+* Start the exact indexed unseen-page fetch in the early head bootstrap, before ordinary render-blocking styles, and request it at high priority.
+* Keep browser-only timing marks for history preparation, target selection, network response, validation fallback, loader handoff, and the first visible unseen result.
+* Add anonymous-cache-safe archive post-ID response metadata in both a header and static HTML so indexed pages can be validated without parsing the complete document twice.
+* Preserve the existing full-document validation and sequential fallback when an older page cache omits the header or its post IDs no longer match.
+
+= 1.4.8 =
+* Make weekly fire a scarce discovery signal: at most three posts, at least 24 hours old, at least five weekly Seen events, and at least half the eligible leader's weekly total.
+* Select only the strongest qualifying post from each publication date so upload batches cannot fill the feed with consecutive fire markers.
+* Add qualified fire markers to the weekly Top Seen widget while preserving lifetime eye totals, and let its live refresh correct cached fire markers across the page.
+
+= 1.4.7 =
+* Treat an infinite-scroll page that contains only already-Seen posts as one unfinished Load More action, automatically continuing until new unseen content appears or the bounded search ends.
+* Track progress relative to the current Load More request so older visible cards cannot incorrectly terminate a Seen-only page skip.
 
 = 1.4.6 =
 * Keep unseen-discovery feedback visible through the complete automatic search and report partial results while more posts load.

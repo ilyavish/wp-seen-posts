@@ -1,6 +1,27 @@
 (function () {
 	'use strict';
 
+	var timing = window.WPSeenPostsTiming;
+	if (!timing || typeof timing !== 'object') timing = {};
+	if (!timing.marks || typeof timing.marks !== 'object') timing.marks = {};
+	if (!timing.details || typeof timing.details !== 'object') timing.details = {};
+	window.WPSeenPostsTiming = timing;
+
+	function timingNow() {
+		return window.performance && typeof window.performance.now === 'function'
+			? window.performance.now()
+			: Date.now();
+	}
+
+	function markTiming(name, detail) {
+		if (!Object.prototype.hasOwnProperty.call(timing.marks, name)) timing.marks[name] = timingNow();
+		if (detail && typeof detail === 'object') timing.details[name] = detail;
+		if (window.performance && typeof window.performance.mark === 'function') {
+			try { window.performance.mark('wp-seen-posts:' + name); } catch (error) {}
+		}
+	}
+
+	markTiming('early_script_started');
 	var config = window.wpSeenPostsEarlyConfig || {};
 	// One-navigation display mode; keep normal archive HTML/cache keys.
 	if (window.location.hash === '#wp-seen-all') return;
@@ -29,6 +50,7 @@
 		validEntries.length = maxEntries;
 	}
 	var seenIds = new Set(validEntries.map(function (entry) { return entry[0]; }));
+	markTiming('history_ready', { count: seenIds.size });
 	if (!seenIds.size) return;
 	var targetWarm = null;
 
@@ -95,14 +117,18 @@
 			: Math.min(maxPages, Math.floor(indexedIds.length / pageSize) + 1);
 		var targetUrl = archivePageUrl(nextUrl, Math.max(currentPage + 1, targetPage));
 		if (!targetUrl) return;
+		markTiming('indexed_target_resolved', { page: Math.max(currentPage + 1, targetPage) });
+		markTiming('target_fetch_started');
 		var request = window.fetch(targetUrl, {
 			credentials: 'same-origin',
-			headers: { Accept: 'text/html' }
+			headers: { Accept: 'text/html' },
+			priority: 'high'
 		}).then(function (response) {
 			if (!response || !response.ok || typeof response.clone !== 'function') throw new Error('Early unseen-page warm-up failed.');
+			markTiming('target_response_received', { status: Number(response.status) || 200 });
 			return response;
 		});
-		request.catch(function () {});
+		request.catch(function () { markTiming('target_fetch_failed'); });
 		targetWarm = { requestedUrl: nextUrl, targetUrl: targetUrl, promise: request };
 	}
 	startTargetWarm();

@@ -3,7 +3,7 @@
  * Plugin Name:       WP Seen Posts
  * Plugin URI:        https://github.com/ilyavish/wp-seen-posts
  * Description:       Tracks Seen posts, anonymous public counters, Top Seen rankings, and first-party views/visitors analytics.
- * Version:           1.4.6
+ * Version:           1.6.1
  * Requires at least: 6.0
  * Requires PHP:      7.4
  * Author:            holdmyvodka.com
@@ -18,7 +18,7 @@ if ( ! defined( 'ABSPATH' ) ) {
 	exit;
 }
 
-const VERSION = '1.4.6';
+const VERSION = '1.6.1';
 const OPTION  = 'wp_seen_posts_selectors';
 const HOME_INDEX_TRANSIENT = 'wp_seen_posts_home_index_v1';
 
@@ -27,6 +27,7 @@ require_once __DIR__ . '/includes/class-public-counts.php';
 require_once __DIR__ . '/includes/class-gamification.php';
 require_once __DIR__ . '/includes/class-analytics.php';
 require_once __DIR__ . '/includes/functions.php';
+require_once __DIR__ . '/includes/saved-posts.php';
 
 /** Load and register the widget only after WordPress initializes its widget API. */
 function register_top_seen_widget(): void {
@@ -172,6 +173,16 @@ function achievement_badge_definitions(): array {
 		);
 	}
 
+	$badges[] = array(
+		'key' => 'state_approved', 'type' => 'like_count', 'threshold' => 5,
+		'label' => __( 'State Approved', 'wp-seen-posts' ),
+		'requirement' => __( 'Like 5 different posts', 'wp-seen-posts' ),
+		'description' => __( 'The committee approves! You liked 5 posts.', 'wp-seen-posts' ),
+		'locked_description' => __( 'Locked. Like 5 different posts to unlock State Approved.', 'wp-seen-posts' ),
+		'alt' => __( 'Pixel red star with golden wheat and a thumbs-up', 'wp-seen-posts' ),
+		'url' => badge_asset_url( 'hmv_soviet_star_badge_64.png' ),
+	);
+
 	/** Filters all Seen achievement badge definitions, including streak badges. */
 	$badges = apply_filters( 'wp_seen_posts_achievement_badges', $badges );
 	if ( ! is_array( $badges ) ) {
@@ -225,6 +236,7 @@ function gamification_script_config(): array {
 		'zapoiEnabled'     => Settings::zapoi_enabled(),
 		'dailyRequirement' => Settings::streak_daily_requirement(),
 		'storageKey'       => 'wp_seen_posts_gamification_v1',
+		'votingEndpoint'   => admin_url( 'admin-ajax.php?action=hmv_vote_progress' ),
 		'endpoint'         => Settings::rarity_enabled() ? rest_url( Gamification::REST_NAMESPACE . Gamification::REST_ROUTE ) : '',
 		'siteTimeZone'     => wp_timezone_string(),
 		'siteUtcOffset'    => current_datetime()->getOffset(),
@@ -308,6 +320,68 @@ function clear_home_post_index(): void {
 add_action( 'save_post_post', __NAMESPACE__ . '\\clear_home_post_index', 10, 0 );
 add_action( 'deleted_post', __NAMESPACE__ . '\\clear_home_post_index', 10, 0 );
 add_action( 'update_option_sticky_posts', __NAMESPACE__ . '\\clear_home_post_index', 10, 0 );
+
+/** Return the public posts rendered by the current archive request. */
+function current_archive_post_ids(): array {
+	global $wp_query;
+
+	if ( ! is_supported_view() || ! $wp_query instanceof \WP_Query ) {
+		return array();
+	}
+
+	return array_values(
+		array_filter(
+			array_map(
+				static function ( $post ): int {
+					return is_object( $post ) && isset( $post->ID ) ? (int) $post->ID : (int) $post;
+				},
+				(array) $wp_query->posts
+			)
+		)
+	);
+}
+
+/**
+ * Expose current public archive membership without requiring a second DOM parse.
+ *
+ * The value contains only already-public post IDs and is identical for every visitor,
+ * so it is safe for anonymous page caches. The browser still keeps Seen history local.
+ */
+function send_archive_post_ids_header(): void {
+	if ( headers_sent() ) {
+		return;
+	}
+
+	$post_ids = current_archive_post_ids();
+	if ( $post_ids ) {
+		header( 'X-WP-Seen-Post-Ids: ' . implode( ',', $post_ids ) );
+	}
+}
+add_action( 'template_redirect', __NAMESPACE__ . '\\send_archive_post_ids_header', 0 );
+
+/** Preserve archive membership inside static HTML caches that omit custom headers. */
+function print_archive_post_ids_meta(): void {
+	$post_ids = current_archive_post_ids();
+	if ( $post_ids ) {
+		printf( '<meta name="wp-seen-post-ids" content="%s">' . "\n", esc_attr( implode( ',', $post_ids ) ) );
+	}
+}
+add_action( 'wp_head', __NAMESPACE__ . '\\print_archive_post_ids_meta', 3 );
+
+/** Print the staged unseen bootstrap before render-blocking stylesheets. */
+function print_early_unseen_bootstrap(): void {
+	$bootstrap = $GLOBALS['wp_seen_posts_early_bootstrap'] ?? null;
+	if ( ! is_array( $bootstrap ) || ! isset( $bootstrap['config'], $bootstrap['script'] ) ) {
+		return;
+	}
+
+	unset( $GLOBALS['wp_seen_posts_early_bootstrap'] );
+	wp_print_inline_script_tag(
+		'window.wpSeenPostsEarlyConfig = ' . wp_json_encode( $bootstrap['config'] ) . ';' . "\n" . $bootstrap['script'],
+		array( 'id' => 'wp-seen-posts-early-bootstrap' )
+	);
+}
+add_action( 'wp_head', __NAMESPACE__ . '\\print_early_unseen_bootstrap', 2 );
 
 /**
  * Enqueue the dependency-free feed enhancement.
@@ -443,7 +517,8 @@ function enqueue_assets(): void {
 		'archiveStartUrl'             => get_pagenum_link( 1, false ),
 		'threshold'                   => 0.5,
 		'dwellTime'                   => 1000,
-		'reloadPreviewCount'          => 1,
+		'reloadPreviewCount'          => 0,
+		'loadingMessageDelay'         => 400,
 		'previewLoadingDelay'         => 0,
 		'unseenPrefetchPageLimit'     => 6,
 		'unseenPrefetchConcurrency'   => 6,
@@ -461,6 +536,7 @@ function enqueue_assets(): void {
 		'i18n'                        => array(
 			'showSeen'       => __( 'Show seen', 'wp-seen-posts' ),
 			'hideSeen'       => __( 'Hide seen', 'wp-seen-posts' ),
+			'openingSeen'    => __( 'Opening seen posts…', 'wp-seen-posts' ),
 			'reset'          => __( 'Reset seen history', 'wp-seen-posts' ),
 			'confirmReset'   => __( 'Reset your Seen history and mark the loaded posts as unseen?', 'wp-seen-posts' ),
 			'loadingUnseen'  => __( 'Loading unseen posts…', 'wp-seen-posts' ),
@@ -480,32 +556,28 @@ function enqueue_assets(): void {
 	/** Filters the public JavaScript configuration. */
 	$config = apply_filters( 'wp_seen_posts_script_config', $config );
 	$storage_key = isset( $config['storageKey'] ) && is_string( $config['storageKey'] ) ? $config['storageKey'] : 'wp_seen_posts_v1';
-	$preview_count = isset( $config['reloadPreviewCount'] ) ? max( 0, (int) $config['reloadPreviewCount'] ) : 1;
+	$preview_count = isset( $config['reloadPreviewCount'] ) ? max( 0, (int) $config['reloadPreviewCount'] ) : 0;
 	$preview_selector = in_array( $theme_id, array( 'p2', 'p2-resurrected' ), true )
 		? '#postlist > li.post'
 		: '.wp-block-post-template > .wp-block-post';
 
 	$early_script = file_get_contents( __DIR__ . '/assets/js/early-hide.js' );
 	if ( false !== $early_script ) {
-		wp_register_script( 'wp-seen-posts-early-hide', false, array(), VERSION, false );
-		wp_enqueue_script( 'wp-seen-posts-early-hide' );
-		wp_add_inline_script(
-			'wp-seen-posts-early-hide',
-			'window.wpSeenPostsEarlyConfig = ' . wp_json_encode(
-				array(
-					'storageKey'      => $storage_key,
-					'previewCount'    => $preview_count,
-					'previouslySeenLabel' => isset( $config['i18n']['previouslySeen'] ) ? (string) $config['i18n']['previouslySeen'] : __( 'Previously seen', 'wp-seen-posts' ),
-					'previewSelector' => $preview_selector,
-					'maxEntries'      => $limits['max_entries'],
-					'retentionDays'   => $limits['retention_days'],
-					'initialPostIds'  => $initial_post_ids,
-					'homePostIndex'   => $home_post_index,
-					'currentPage'     => $current_page,
-					'maxPages'        => $max_pages,
-					'nextPageUrl'     => $next_page_url,
-				)
-			) . ';' . "\n" . $early_script
+		$GLOBALS['wp_seen_posts_early_bootstrap'] = array(
+			'config' => array(
+				'storageKey'          => $storage_key,
+				'previewCount'        => $preview_count,
+				'previouslySeenLabel' => isset( $config['i18n']['previouslySeen'] ) ? (string) $config['i18n']['previouslySeen'] : __( 'Previously seen', 'wp-seen-posts' ),
+				'previewSelector'     => $preview_selector,
+				'maxEntries'          => $limits['max_entries'],
+				'retentionDays'       => $limits['retention_days'],
+				'initialPostIds'      => $initial_post_ids,
+				'homePostIndex'       => $home_post_index,
+				'currentPage'         => $current_page,
+				'maxPages'            => $max_pages,
+				'nextPageUrl'         => $next_page_url,
+			),
+			'script' => $early_script,
 		);
 	}
 
