@@ -698,7 +698,7 @@ body #main .wp-seen-posts-actions button.wp-seen-visited-toggle {
 }
 
 @media (max-width: 600px) {
-	#main > .wp-seen-visited-controls .wp-seen-posts-actions {
+	body #main > .wp-seen-visited-controls .wp-seen-posts-actions {
 		display: flex;
 		gap: 0.4rem;
 	}
@@ -711,6 +711,7 @@ body #main .wp-seen-posts-actions button.wp-seen-visited-toggle {
 		min-block-size: 36px;
 		min-height: 36px;
 		min-inline-size: 8.25rem;
+		inline-size: auto;
 		padding: 0.25rem 0.625rem;
 	}
 
