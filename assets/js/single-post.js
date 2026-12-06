@@ -10,6 +10,8 @@
 
 	var timer = null;
 	var recorded = false;
+	var waitingForDocument = config.early && document.readyState === 'loading';
+	var pendingVisit = null;
 	var status = null;
 	var toast = null;
 	var toastTimer = null;
@@ -169,6 +171,11 @@
 			}
 		} catch (error) {}
 		recorded = true;
+		if (waitingForDocument) pendingVisit = { history: history, wasNew: wasNew, unlocked: unlocked };
+		else publishVisit(history, wasNew, unlocked);
+	}
+
+	function publishVisit(history, wasNew, unlocked) {
 		renderStatus(true);
 		if (wasNew) {
 			var qualifies = true;
@@ -214,6 +221,16 @@
 			postId
 		);
 	} catch (error) {}
-	renderStatus(initiallySeen);
+	if (waitingForDocument) {
+		document.addEventListener('DOMContentLoaded', function () {
+			waitingForDocument = false;
+			publicCounts = window.WPSeenPublicCounts;
+			gamification = window.WPSeenGamification;
+			if (pendingVisit) {
+				publishVisit(pendingVisit.history, pendingVisit.wasNew, pendingVisit.unlocked);
+				pendingVisit = null;
+			} else renderStatus(initiallySeen);
+		}, { once: true });
+	} else renderStatus(initiallySeen);
 	schedule();
 }());

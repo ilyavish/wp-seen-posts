@@ -3,7 +3,7 @@
  * Plugin Name:       WP Seen Posts
  * Plugin URI:        https://github.com/ilyavish/wp-seen-posts
  * Description:       Tracks Seen posts, anonymous public counters, Top Seen rankings, and first-party views/visitors analytics.
- * Version:           1.6.3
+ * Version:           1.6.4
  * Requires at least: 6.0
  * Requires PHP:      7.4
  * Author:            holdmyvodka.com
@@ -18,7 +18,7 @@ if ( ! defined( 'ABSPATH' ) ) {
 	exit;
 }
 
-const VERSION = '1.6.3';
+const VERSION = '1.6.4';
 const OPTION  = 'wp_seen_posts_selectors';
 const HOME_INDEX_TRANSIENT = 'wp_seen_posts_home_index_v1';
 
@@ -443,6 +443,36 @@ function enqueue_assets(): void {
 	);
 
 	if ( $single_view ) {
+		$config = array(
+			'postId'        => get_queried_object_id(),
+			'storageKey'    => 'wp_seen_posts_v1',
+			'dwellTime'     => $is_holdmyvodka ? 0 : 1000,
+			'early'         => $is_holdmyvodka,
+			'maxEntries'    => $limits['max_entries'],
+			'retentionDays' => $limits['retention_days'],
+			'badges'        => achievement_badges(),
+			'i18n'          => array(
+				'achievementUnlocked' => __( 'Achievement unlocked!', 'wp-seen-posts' ),
+			),
+		);
+		$inline_config = 'window.wpSeenSinglePostConfig = ' . wp_json_encode( $config ) . ';';
+		$early_tracker = $is_holdmyvodka ? file_get_contents( __DIR__ . '/assets/js/single-post.js' ) : false;
+
+		if ( false !== $early_tracker ) {
+			// Persist the visit before assets or an early Back navigation can delay it.
+			add_action(
+				'wp_head',
+				static function () use ( $inline_config, $early_tracker ): void {
+					wp_print_inline_script_tag(
+						$inline_config . "\n" . $early_tracker,
+						array( 'id' => 'wp-seen-posts-single-early' )
+					);
+				},
+				2
+			);
+			return;
+		}
+
 		wp_enqueue_script(
 			'wp-seen-posts-single',
 			plugins_url( 'assets/js/single-post.js', __FILE__ ),
@@ -450,23 +480,7 @@ function enqueue_assets(): void {
 			VERSION,
 			true
 		);
-		wp_add_inline_script(
-			'wp-seen-posts-single',
-			'window.wpSeenSinglePostConfig = ' . wp_json_encode(
-				array(
-					'postId'        => get_queried_object_id(),
-					'storageKey'    => 'wp_seen_posts_v1',
-					'dwellTime'     => $is_holdmyvodka ? 0 : 1000,
-					'maxEntries'    => $limits['max_entries'],
-					'retentionDays' => $limits['retention_days'],
-					'badges'        => achievement_badges(),
-					'i18n'          => array(
-						'achievementUnlocked' => __( 'Achievement unlocked!', 'wp-seen-posts' ),
-					),
-				)
-			) . ';',
-			'before'
-		);
+		wp_add_inline_script( 'wp-seen-posts-single', $inline_config, 'before' );
 		return;
 	}
 

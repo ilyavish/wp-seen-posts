@@ -247,3 +247,29 @@ test('records a zero-dwell background tab only when it becomes visible', async (
 	assert.equal(writes(), 1);
 	window.close();
 });
+
+test('saves a visible post in the head before the feed can be restored by Back', async () => {
+	const { window } = new JSDOM(`<!doctype html><html><head>
+		<script>window.wpSeenSinglePostConfig = { postId: 1625, dwellTime: 0, early: true };</script>
+		<script>${tracker}</script>
+		<script>window.historyBeforeBody = localStorage.getItem('wp_seen_posts_v1');</script>
+		</head><body><article id="post-1625"><div class="entry-content">
+		<span class="wp-seen-posts-public-count-wrap">Public count</span>
+		</div></article>
+		<script>
+			window.queuedPosts = [];
+			window.WPSeenPublicCounts = { queue: function (id) { queuedPosts.push(id); } };
+		</script></body></html>`, {
+		url: 'https://example.com/satellite-dish/',
+		runScripts: 'dangerously',
+		beforeParse(win) {
+			Object.defineProperty(win.document, 'visibilityState', { value: 'visible' });
+		}
+	});
+	assert.ok(JSON.parse(window.historyBeforeBody)['1625']);
+	assert.deepEqual(Array.from(window.queuedPosts), []);
+	await new Promise((resolve) => window.document.addEventListener('DOMContentLoaded', resolve, { once: true }));
+	assert.deepEqual(Array.from(window.queuedPosts), ['1625']);
+	assert.ok(window.document.querySelector('.wp-seen-posts-single-status .wp-seen-posts-public-count-wrap'));
+	window.close();
+});
