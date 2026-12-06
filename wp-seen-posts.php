@@ -3,7 +3,7 @@
  * Plugin Name:       WP Seen Posts
  * Plugin URI:        https://github.com/ilyavish/wp-seen-posts
  * Description:       Tracks Seen posts, anonymous public counters, Top Seen rankings, and first-party views/visitors analytics.
- * Version:           1.6.1
+ * Version:           1.6.2
  * Requires at least: 6.0
  * Requires PHP:      7.4
  * Author:            holdmyvodka.com
@@ -18,7 +18,7 @@ if ( ! defined( 'ABSPATH' ) ) {
 	exit;
 }
 
-const VERSION = '1.6.1';
+const VERSION = '1.6.2';
 const OPTION  = 'wp_seen_posts_selectors';
 const HOME_INDEX_TRANSIENT = 'wp_seen_posts_home_index_v1';
 
@@ -478,10 +478,12 @@ function enqueue_assets(): void {
 		$theme_id = 'p2-resurrected';
 	}
 
+	// Use single-post history and optional visibility filtering on Hold My Vodka.
+	$visit_visibility = 'holdmyvodka-p2' === $style ? ( is_search() ? 'show' : 'filter' ) : '';
 	$current_page   = max( 1, (int) get_query_var( 'paged' ) );
 	$max_pages      = isset( $wp_query->max_num_pages ) ? max( 1, (int) $wp_query->max_num_pages ) : 1;
 	$has_more_pages = $current_page < $max_pages;
-	$home_post_index = is_home() ? home_post_index( $wp_query, $max_pages ) : array();
+	$home_post_index = ! $visit_visibility && is_home() ? home_post_index( $wp_query, $max_pages ) : array();
 	$initial_post_ids = array_values(
 		array_filter(
 			array_map(
@@ -512,6 +514,7 @@ function enqueue_assets(): void {
 
 	$config = array(
 		'theme'                       => $theme_id,
+		'visitVisibility'             => $visit_visibility,
 		'selectors'                   => Settings::get_selectors(),
 		'storageKey'                  => 'wp_seen_posts_v1',
 		'archiveStartUrl'             => get_pagenum_link( 1, false ),
@@ -526,7 +529,7 @@ function enqueue_assets(): void {
 		'unseenMaxBatchSize'          => 12,
 		'unseenViewportRatio'         => 0.9,
 		'unseenSearchPageLimit'       => 8,
-		'restPostIndexUrl'            => is_home() ? rest_url( 'wp/v2/posts' ) : '',
+		'restPostIndexUrl'            => ! $visit_visibility && is_home() ? rest_url( 'wp/v2/posts' ) : '',
 		'homePostIndex'               => $home_post_index,
 		'maxPages'                    => $max_pages,
 		'hasMorePages'                => $has_more_pages,
@@ -536,6 +539,10 @@ function enqueue_assets(): void {
 		'i18n'                        => array(
 			'showSeen'       => __( 'Show seen', 'wp-seen-posts' ),
 			'hideSeen'       => __( 'Hide seen', 'wp-seen-posts' ),
+			'hideVisited'    => __( 'Hide visited', 'wp-seen-posts' ),
+			'showVisited'    => __( 'Show visited', 'wp-seen-posts' ),
+			'visitedLoaded'  => __( 'You’ve visited all the posts loaded so far.', 'wp-seen-posts' ),
+			'visitedAll'     => __( 'You’re all caught up. You’ve visited every post here.', 'wp-seen-posts' ),
 			'openingSeen'    => __( 'Opening seen posts…', 'wp-seen-posts' ),
 			'reset'          => __( 'Reset seen history', 'wp-seen-posts' ),
 			'confirmReset'   => __( 'Reset your Seen history and mark the loaded posts as unseen?', 'wp-seen-posts' ),
@@ -561,11 +568,12 @@ function enqueue_assets(): void {
 		? '#postlist > li.post'
 		: '.wp-block-post-template > .wp-block-post';
 
-	$early_script = file_get_contents( __DIR__ . '/assets/js/early-hide.js' );
+	$early_script = 'show' === $visit_visibility ? false : file_get_contents( __DIR__ . '/assets/js/early-hide.js' );
 	if ( false !== $early_script ) {
 		$GLOBALS['wp_seen_posts_early_bootstrap'] = array(
 			'config' => array(
 				'storageKey'          => $storage_key,
+				'visitVisibility'     => $visit_visibility,
 				'previewCount'        => $preview_count,
 				'previouslySeenLabel' => isset( $config['i18n']['previouslySeen'] ) ? (string) $config['i18n']['previouslySeen'] : __( 'Previously seen', 'wp-seen-posts' ),
 				'previewSelector'     => $preview_selector,

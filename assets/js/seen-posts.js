@@ -5,7 +5,10 @@
 	var adapters = window.WPSeenPostsAdapters;
 	var publicCounts = window.WPSeenPublicCounts;
 	var gamification = window.WPSeenGamification;
-	if (!adapters || !('IntersectionObserver' in window)) return;
+	var visitVisibility = config.visitVisibility;
+	var singleOnly = visitVisibility === 'filter' || visitVisibility === 'show';
+	var visitFilter = visitVisibility === 'filter';
+	if (!adapters || (!singleOnly && !('IntersectionObserver' in window))) return;
 	var timing = window.WPSeenPostsTiming;
 	if (!timing || typeof timing !== 'object') timing = {};
 	if (!timing.marks || typeof timing.marks !== 'object') timing.marks = {};
@@ -119,6 +122,10 @@
 
 		var feed = adapter.feedContainer;
 		var storageKey = config.storageKey || 'wp_seen_posts_v1';
+		var preferenceKey = storageKey + '_hide_visited';
+		function readVisitPreference() {
+			try { return window.localStorage.getItem(preferenceKey) === '1'; } catch (error) { return false; }
+		}
 		var requiredVisibility = visibilityThreshold();
 		/* The head bootstrap already parsed storage; reuse it instead of blocking reload with a second parse. */
 		var history = readHistory(earlyHide && earlyHide.history);
@@ -131,7 +138,7 @@
 		if (!Number.isFinite(reloadPreviewCount) || reloadPreviewCount < 0) reloadPreviewCount = 0;
 		reloadPreviewCount = Math.floor(reloadPreviewCount);
 		var initialPostIds = Array.prototype.map.call(adapter.posts || [], function (card) { return adapters.postId(card); }).filter(Boolean);
-		if (initialPostIds.length && initialPostIds.every(function (id) { return historyAtLoad.has(id); })) {
+		if (!singleOnly && initialPostIds.length && initialPostIds.every(function (id) { return historyAtLoad.has(id); })) {
 			initialPostIds.slice(0, reloadPreviewCount).forEach(function (id) { reloadPreviewIds.add(id); });
 		}
 		var sessionSeen = new Set();
@@ -139,7 +146,7 @@
 		var timers = new Map();
 		var seenCardCount = 0;
 		var hiddenCardCount = 0;
-		var showSeen = window.location.hash === '#wp-seen-all';
+		var showSeen = singleOnly ? !visitFilter || !readVisitPreference() : window.location.hash === '#wp-seen-all';
 		var archiveStartUrl = normalizedPageUrl(config.archiveStartUrl || '');
 		var startedAtArchiveBeginning = !archiveStartUrl || normalizedPageUrl(window.location.href) === archiveStartUrl;
 		var archiveHasSkippedPages = false;
@@ -650,7 +657,21 @@
 			} else storedHistory = readHistory();
 			history = mergeHistories(storedHistory, pendingHistory);
 			historyEntryCount = Object.keys(history).length;
-			if (previousCount !== historyEntryCount) updateUi();
+			if (singleOnly) {
+				historyAtLoad = new Set(Object.keys(history));
+				cards.forEach(function (card, id) {
+					var seen = historyAtLoad.has(id);
+					if (seen && card.dataset.seenPostState !== 'seen') setSeen(card, id, true, true);
+					if (!seen && card.dataset.seenPostState === 'seen') {
+						seenCardCount -= 1;
+						card.dataset.seenPostState = 'unseen';
+						card.classList.remove('wp-seen-posts-is-seen');
+						if (publicCounts && typeof publicCounts.setPersonalState === 'function') publicCounts.setPersonalState(card, false);
+						applyCardVisibility(card, id);
+					}
+				});
+				updateUi();
+			} else if (previousCount !== historyEntryCount) updateUi();
 		}
 
 		function scheduleHistoryWrite() {
@@ -661,6 +682,8 @@
 
 		var controls = document.createElement('div');
 		controls.className = 'wp-seen-posts-controls';
+		if (singleOnly) feed.classList.add('wp-seen-visited-feed');
+		if (visitFilter) controls.classList.add('wp-seen-visited-controls');
 		var actions = document.createElement('div');
 		actions.className = 'wp-seen-posts-actions';
 		var toggle = document.createElement('button');
@@ -684,7 +707,11 @@
 		var achievementsHint = document.createElement('span');
 		achievementsHint.className = 'wp-seen-posts-achievements-hint';
 		achievementsHint.textContent = config.i18n.badgeHint || 'Tap a badge to see how it unlocks.';
-		actions.appendChild(toggle);
+		if (visitFilter) {
+			toggle.classList.add('wp-seen-visited-toggle');
+			if (feed.id) toggle.setAttribute('aria-controls', feed.id);
+		}
+		if (!singleOnly) actions.appendChild(toggle);
 		actions.appendChild(reset);
 		if (window.WPSeenSaved) window.WPSeenSaved.mount(actions);
 		controls.appendChild(actions);
@@ -694,13 +721,43 @@
 		controls.appendChild(achievements);
 		feed.insertAdjacentElement('beforebegin', controls);
 		if (gamification && typeof gamification.mount === 'function') gamification.mount(actions);
+		if (visitFilter) actions.appendChild(toggle);
 
-		var empty = document.createElement('p');
+		var empty = document.createElement(visitFilter ? 'div' : 'p');
 		empty.className = 'wp-seen-posts-empty';
 		empty.hidden = true;
-		empty.setAttribute('role', 'status');
-		empty.setAttribute('aria-live', 'polite');
-		empty.textContent = config.i18n.caughtUp;
+		var emptyText = empty;
+		var showVisited = config.i18n.showVisited || 'Show visited';
+		if (visitFilter) {
+			empty.classList.add('wp-seen-visited-empty');
+			emptyText = document.createElement('span');
+			empty.appendChild(emptyText);
+			var reveal = document.createElement('button');
+			reveal.type = 'button';
+			reveal.className = 'wp-seen-posts-toggle wp-seen-visited-toggle';
+			reveal.textContent = showVisited;
+			if (feed.id) reveal.setAttribute('aria-controls', feed.id);
+			reveal.addEventListener('click', function () {
+				setShowSeen(true);
+				toggle.focus();
+			});
+			empty.appendChild(reveal);
+		}
+		emptyText.setAttribute('role', 'status');
+		emptyText.textContent = config.i18n.caughtUp;
+		var visitIcon;
+		var visitLabel;
+		if (visitFilter) {
+			var svg = 'http://www.w3.org/2000/svg';
+			var icon = document.createElementNS(svg, 'svg');
+			icon.setAttribute('viewBox', '0 0 24 24');
+			icon.setAttribute('aria-hidden', 'true');
+			icon.setAttribute('focusable', 'false');
+			visitIcon = document.createElementNS(svg, 'path');
+			icon.appendChild(visitIcon);
+			visitLabel = document.createElement('span');
+			toggle.append(icon, visitLabel);
+		}
 		feed.insertAdjacentElement('beforebegin', empty);
 
 		function shouldHide(id) {
@@ -963,6 +1020,20 @@
 
 		function updateUi() {
 			updateAchievements();
+			if (singleOnly) {
+				reset.hidden = historyEntryCount === 0;
+				if (!visitFilter) return;
+				visitLabel.textContent = showSeen ? (config.i18n.hideVisited || 'Hide visited') : showVisited;
+				visitIcon.setAttribute('d', showSeen
+					? 'M3 3l18 18M10.6 10.6a2 2 0 0 0 2.8 2.8M9.3 5.4A9 9 0 0 1 12 5c5.5 0 9 4.3 10 7a12 12 0 0 1-2.1 3.2M6.1 6.1A12.8 12.8 0 0 0 2 12c1 2.7 4.5 7 10 7a9 9 0 0 0 5-1.5'
+					: 'M2 12s3.5-7 10-7 10 7 10 7-3.5 7-10 7-10-7-10-7ZM15 12a3 3 0 1 1-6 0 3 3 0 0 1 6 0Z');
+				var allLoadedVisited = !showSeen && cards.size > 0 && hiddenCardCount === cards.size;
+				empty.hidden = !allLoadedVisited;
+				var message = feedExhausted ? config.i18n.visitedAll : config.i18n.visitedLoaded;
+				var announcement = allLoadedVisited ? (message || 'You’re all caught up here.') : '';
+				if (emptyText.textContent !== announcement) emptyText.textContent = announcement;
+				return;
+			}
 			var count = seenCardCount;
 			toggle.textContent = openingSeenArchive ? (config.i18n.openingSeen || 'Opening seen posts…') : (showSeen ? config.i18n.hideSeen : config.i18n.showSeen + ' (' + historyEntryCount + ')');
 			toggle.setAttribute('aria-expanded', showSeen ? 'true' : 'false');
@@ -1079,7 +1150,7 @@
 
 		function continueFeedIfNeeded() {
 			refreshFeedExhaustion();
-			requestMoreIfAllHidden();
+			if (!singleOnly) requestMoreIfAllHidden();
 		}
 
 		function applyWarmedPageAlias(detail) {
@@ -1148,12 +1219,12 @@
 				}
 			}
 			updatePreviewMarker(card, id);
-			observer.unobserve(card);
+			if (observer) observer.unobserve(card);
 			applyCardVisibility(card, id);
 			if (!deferUi) updateUi();
 		}
 
-		var observer = new IntersectionObserver(function (entries) {
+		var observer = singleOnly ? null : new IntersectionObserver(function (entries) {
 			entries.forEach(function (entry) {
 				var card = entry.target;
 				var id = card.dataset.seenPostId;
@@ -1181,13 +1252,18 @@
 			syncHistoryFromStorage();
 			/* Re-observe eligible cards so a dwell period can restart after returning to the tab. */
 			cards.forEach(function (card) {
-				if (card.dataset.seenPostState === 'unseen') {
+				if (observer && card.dataset.seenPostState === 'unseen') {
 					observer.unobserve(card);
 					observer.observe(card);
 				}
 			});
 		});
 		window.addEventListener('storage', function (event) {
+			if (visitFilter && (event.key === preferenceKey || event.key === null)) {
+				showSeen = !readVisitPreference();
+				cards.forEach(function (card, id) { applyCardVisibility(card, id); });
+				updateUi();
+			}
 			if (event.key !== storageKey && event.key !== null) return;
 			syncHistoryFromStorage(event.newValue);
 		});
@@ -1210,13 +1286,20 @@
 					placePublicCounter(card);
 					card.dataset.seenPostState = 'unseen';
 					if (publicCounts && typeof publicCounts.setPersonalState === 'function') publicCounts.setPersonalState(card, false);
-					observer.observe(card);
+					if (observer) observer.observe(card);
 				}
 			});
 			updateUi();
 		}
 
 		function setShowSeen(value) {
+			if (visitFilter) {
+				showSeen = value;
+				try { window.localStorage.setItem(preferenceKey, value ? '0' : '1'); } catch (error) {}
+				cards.forEach(function (card, id) { applyCardVisibility(card, id); });
+				updateUi();
+				return;
+			}
 			if (openingSeenArchive) return;
 			// Most toggles need no network. Restart only to recover omitted archives.
 			var needsRestart = value && archiveStartUrl && (!startedAtArchiveBeginning || archiveHasSkippedPages || warmedPageAliases.size > 0 || (homeIndexWarmupStarted && unseenAdvancePending));
@@ -1250,6 +1333,7 @@
 
 		window.addEventListener('pageshow', function (event) {
 			// Back/forward cache can restore the old document with a busy button.
+			if (event.persisted && singleOnly) syncHistoryFromStorage();
 			if (event.persisted && openingSeenArchive) { openingSeenArchive = false; updateUi(); }
 		});
 
@@ -1278,7 +1362,7 @@
 			reloadPreviewIds.clear();
 			seenCardCount = 0;
 			hiddenCardCount = 0;
-			showSeen = false;
+			if (!singleOnly) showSeen = false;
 			setUnseenSearchActive(false);
 			cards.forEach(function (card) {
 				card.classList.remove('wp-seen-posts-is-seen', 'wp-seen-posts-is-hidden', 'wp-seen-posts-reload-preview');
@@ -1290,7 +1374,7 @@
 				if (statusGroup && !statusGroup.querySelector('.wp-seen-posts-public-count-wrap')) statusGroup.remove();
 				if (card.querySelector(':scope > .wp-seen-posts-card-status')) card.classList.add('wp-seen-posts-position-context');
 				else card.classList.remove('wp-seen-posts-position-context');
-				observer.observe(card);
+				if (observer) observer.observe(card);
 			});
 			updateUi();
 		});
@@ -1303,7 +1387,7 @@
 			var visibleBefore = stableVisibleCardCount();
 			initializePosts(event.detail.posts);
 			if (stableVisibleCardCount() > visibleBefore) markTiming('first_unseen_visible');
-			if (!showSeen && !unseenSearchActive && stableVisibleCardCount() === visibleBefore) {
+			if (!singleOnly && !showSeen && !unseenSearchActive && stableVisibleCardCount() === visibleBefore) {
 				startUnseenSearch('next-batch');
 			}
 			/* Wait until the companion loader finishes updating its controls, then skip an all-Seen page. */
@@ -1325,7 +1409,7 @@
 		});
 		window.addEventListener('load', function () { if (!infiniteReady) updateUi(); }, { once: true });
 
-		if (showSeen) {
+		if (!singleOnly && showSeen) {
 			reloadPreviewIds.clear();
 			// Consume the one-navigation mode; a later ordinary reload uses unseen mode.
 			var cleanUrl = new URL(window.location.href);
@@ -1333,6 +1417,17 @@
 			window.history.replaceState(window.history.state, '', cleanUrl.href);
 		}
 		initializePosts(adapter.posts);
+		if (singleOnly && typeof MutationObserver === 'function') {
+			new MutationObserver(function (records) {
+				var added = [];
+				records.forEach(function (record) {
+					record.addedNodes.forEach(function (card) {
+						if (card.nodeType === 1 && card.matches('li.post') && card.dataset.seenPostInitialized !== 'true') added.push(card);
+					});
+				});
+				if (added.length) initializePosts(added);
+			}).observe(feed, { childList: true });
+		}
 		if (earlyHide) earlyHide.release();
 		document.documentElement.classList.add('wp-seen-posts-active');
 		window.setTimeout(continueFeedIfNeeded, 0);

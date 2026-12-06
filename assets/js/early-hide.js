@@ -24,10 +24,13 @@
 	markTiming('early_script_started');
 	var config = window.wpSeenPostsEarlyConfig || {};
 	// One-navigation display mode; keep normal archive HTML/cache keys.
-	if (window.location.hash === '#wp-seen-all') return;
+	var visitFilter = config.visitVisibility === 'filter';
+	if (!visitFilter && window.location.hash === '#wp-seen-all') return;
 	var history;
 	try {
-		history = JSON.parse(window.localStorage.getItem(config.storageKey || 'wp_seen_posts_v1') || '{}');
+		var storageKey = config.storageKey || 'wp_seen_posts_v1';
+		if (visitFilter && window.localStorage.getItem(storageKey + '_hide_visited') !== '1') return;
+		history = JSON.parse(window.localStorage.getItem(storageKey) || '{}');
 	} catch (error) {
 		return;
 	}
@@ -131,7 +134,7 @@
 		request.catch(function () { markTiming('target_fetch_failed'); });
 		targetWarm = { requestedUrl: nextUrl, targetUrl: targetUrl, promise: request };
 	}
-	startTargetWarm();
+	if (!visitFilter) startTargetWarm();
 	var previewCount = Math.max(0, Math.floor(Number(config.previewCount) || 0));
 	var previewSelector = typeof config.previewSelector === 'string' ? config.previewSelector : '';
 	var previewCards = [];
@@ -167,10 +170,11 @@
 	}
 
 	function prehide(element) {
+		if (visitFilter && !element.matches(config.previewSelector)) return;
 		if (element.classList.contains('wp-seen-posts-prepreview') || element.classList.contains('wp-seen-posts-prehidden')) return;
 		var id = postId(element);
 		if (!id) return;
-		if (isPreviewCard(element)) {
+		if (!visitFilter && isPreviewCard(element)) {
 			if (!seenIds.has(id)) {
 				foundUnseenPreviewCard = true;
 				cancelPreview();
@@ -189,7 +193,8 @@
 	function scan(node) {
 		if (!node || node.nodeType !== 1) return;
 		prehide(node);
-		node.querySelectorAll('[id], [data-post-id], [class*="post-"], [class*="prologue-"]').forEach(prehide);
+		var selector = visitFilter ? config.previewSelector : '[id], [data-post-id], [class*="post-"], [class*="prologue-"]';
+		node.querySelectorAll(selector).forEach(prehide);
 	}
 
 	var observer = new MutationObserver(function (records) {

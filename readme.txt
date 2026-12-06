@@ -4,7 +4,7 @@ Tags: seen posts, unread, popular posts, analytics, p2
 Requires at least: 6.0
 Tested up to: 6.8
 Requires PHP: 7.4
-Stable tag: 1.6.1
+Stable tag: 1.6.2
 License: GPLv2 or later
 License URI: https://www.gnu.org/licenses/gpl-2.0.html
 
@@ -73,6 +73,10 @@ Infinite-scroll implementations may dispatch this event after appending posts:
 The supplied `posts` collection is initialized directly; the existing feed is not rescanned.
 
 == Changelog ==
+
+= 1.6.2 =
+
+* Add a persistent, local visited-post filter for Hold My Vodka feeds. New visits come from individual post pages, and search results always stay visible.
 
 = 1.6.1 =
 * Match State Approved to the same browser visitor profile as Liked Posts, even when signed in.
