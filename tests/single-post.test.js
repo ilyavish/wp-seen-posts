@@ -25,10 +25,11 @@ async function bootSingle(history = {}, options = {}) {
 	const { window } = dom;
 	let visibility = options.visibility || 'visible';
 	Object.defineProperty(window.document, 'visibilityState', { get: () => visibility, configurable: true });
-	window.localStorage.setItem('wp_seen_posts_v1', JSON.stringify(history));
+	window.localStorage.setItem('wp_seen_posts_v1', options.historyRaw ?? JSON.stringify(history));
 	let writes = 0;
 	const setItem = window.Storage.prototype.setItem;
 	window.Storage.prototype.setItem = function (...args) {
+		if (options.blockWrites) throw new Error('Storage blocked');
 		writes += 1;
 		return setItem.apply(this, args);
 	};
@@ -295,5 +296,19 @@ test('sends a local visit signal as soon as the record is written in the head', 
 		}
 	});
 	assert.deepEqual(signals, [['wp_seen_posts_v1:changed', null], 'closed']);
+	window.close();
+});
+
+test('a visible visit replaces unreadable history with a valid local record', async () => {
+	const { window, recordedId } = await bootSingle({}, { historyRaw: '{', dwellTime: 0 });
+	assert.equal(recordedId(), '7');
+	assert.ok(JSON.parse(window.localStorage.getItem('wp_seen_posts_v1'))['7']);
+	window.close();
+});
+
+test('reports a post as unvisited when its visit could not be saved', async () => {
+	const { window, recordedId } = await bootSingle({}, { blockWrites: true, dwellTime: 0 });
+	assert.equal(recordedId(), null);
+	assert.equal(window.document.querySelector('.wp-seen-posts-public-count').dataset.personalSeenState, 'unseen');
 	window.close();
 });

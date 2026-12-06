@@ -5,6 +5,7 @@
 	var i18n = config.i18n || {};
 	var publicCounts = window.WPSeenPublicCounts;
 	var gamification = window.WPSeenGamification;
+	var storageKey = config.storageKey || 'wp_seen_posts_v1';
 	var postId = String(Math.floor(Number(config.postId) || 0));
 	if (!/^[1-9]\d*$/.test(postId)) return;
 
@@ -37,6 +38,12 @@
 		var clean = {};
 		entries.forEach(function (entry) { clean[entry[0]] = entry[1]; });
 		return clean;
+	}
+
+	function readStoredHistory(storage) {
+		var raw = storage.getItem(storageKey);
+		if (!raw) return {};
+		try { return normalizeHistory(JSON.parse(raw)); } catch (error) { return {}; }
 	}
 
 	function readMilestones() {
@@ -155,12 +162,12 @@
 		var unlocked = null;
 		var wasNew = false;
 		try {
-			var storageKey = config.storageKey || 'wp_seen_posts_v1';
-			history = normalizeHistory(JSON.parse(window.localStorage.getItem(storageKey) || '{}'));
+			var storage = window.localStorage;
+			history = readStoredHistory(storage);
 			if (!Object.prototype.hasOwnProperty.call(history, postId)) {
 				history[postId] = Math.floor(Date.now() / 1000);
 				history = normalizeHistory(history);
-				window.localStorage.setItem(storageKey, JSON.stringify(history));
+				storage.setItem(storageKey, JSON.stringify(history));
 				wasNew = true;
 			}
 			if (wasNew) {
@@ -169,11 +176,13 @@
 					if (milestone.type === 'seen_count' && count === milestone.threshold) unlocked = milestone;
 				});
 			}
-		} catch (error) {}
+		} catch (error) {
+			return;
+		}
 		recorded = true;
 		if (wasNew && config.early && typeof window.BroadcastChannel === 'function') {
 			try {
-				var visitChannel = new window.BroadcastChannel((config.storageKey || 'wp_seen_posts_v1') + ':changed');
+				var visitChannel = new window.BroadcastChannel(storageKey + ':changed');
 				try { visitChannel.postMessage(null); } finally { visitChannel.close(); }
 			} catch (error) {}
 		}
@@ -215,6 +224,7 @@
 			timer = null;
 		}
 	});
+	if (config.early) window.addEventListener('pageshow', schedule);
 	window.addEventListener('pagehide', function () {
 		if (timer) window.clearTimeout(timer);
 		timer = null;
@@ -222,10 +232,7 @@
 
 	var initiallySeen = false;
 	try {
-		initiallySeen = Object.prototype.hasOwnProperty.call(
-			normalizeHistory(JSON.parse(window.localStorage.getItem(config.storageKey || 'wp_seen_posts_v1') || '{}')),
-			postId
-		);
+		initiallySeen = Object.prototype.hasOwnProperty.call(readStoredHistory(window.localStorage), postId);
 	} catch (error) {}
 	if (waitingForDocument) {
 		document.addEventListener('DOMContentLoaded', function () {

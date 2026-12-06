@@ -1348,6 +1348,7 @@ test('search always shows posts and blocked storage leaves the feed usable', asy
 	toggle.click();
 	assert.equal(toggle.textContent, 'Show visited');
 	assert.equal(blocked.window.document.querySelectorAll('.wp-seen-posts-is-hidden').length, 0);
+	assert.match(blocked.window.document.querySelector('.wp-seen-visited-empty').textContent, /isn’t saving visit history/);
 	blocked.dom.window.close();
 });
 

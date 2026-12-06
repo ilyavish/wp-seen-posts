@@ -123,8 +123,12 @@
 		var feed = adapter.feedContainer;
 		var storageKey = config.storageKey || 'wp_seen_posts_v1';
 		var preferenceKey = storageKey + '_hide_visited';
+		var visitStorageUnavailable = false;
 		function readVisitPreference(fallback) {
-			try { return window.localStorage.getItem(preferenceKey) === '1'; } catch (error) { return Boolean(fallback); }
+			try { return window.localStorage.getItem(preferenceKey) === '1'; } catch (error) {
+				visitStorageUnavailable = true;
+				return Boolean(fallback);
+			}
 		}
 		var requiredVisibility = visibilityThreshold();
 		/* The head bootstrap already parsed storage; reuse it instead of blocking reload with a second parse. */
@@ -1064,7 +1068,11 @@
 				reveal.hidden = !allLoadedVisited;
 				var message = feedExhausted ? config.i18n.visitedAll : config.i18n.visitedLoaded;
 				var announcement = allLoadedVisited ? (message || 'You’re all caught up here.') : '';
-				if (noneHidden) announcement = config.i18n.noVisitedHere || 'No visited posts here yet. Tap “Open post” to record a visit.';
+				if (noneHidden) {
+					announcement = visitStorageUnavailable
+						? (config.i18n.visitStorageUnavailable || 'This browser isn’t saving visit history. Posts will stay visible.')
+						: (config.i18n.noVisitedHere || 'No visited posts here yet. Tap “Open post” to record a visit.');
+				}
 				if (someHidden) {
 					announcement = hiddenCardCount === 1
 						? (config.i18n.onePostHidden || '1 visited post hidden')
@@ -1352,7 +1360,10 @@
 		function setShowSeen(value) {
 			if (visitFilter) {
 				showSeen = value;
-				try { window.localStorage.setItem(preferenceKey, value ? '0' : '1'); } catch (error) {}
+				try {
+					window.localStorage.setItem(preferenceKey, value ? '0' : '1');
+					visitStorageUnavailable = false;
+				} catch (error) { visitStorageUnavailable = true; }
 				cards.forEach(function (card, id) { applyCardVisibility(card, id); });
 				syncHistoryFromStorage();
 				return;
