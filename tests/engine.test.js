@@ -1357,7 +1357,7 @@ test('explains a filter with no matching visits and reads the latest history on 
 	const toggle = document.querySelector('.wp-seen-visited-controls button.wp-seen-visited-toggle');
 	const empty = document.querySelector('.wp-seen-visited-empty');
 	toggle.click();
-	assert.match(empty.textContent, /Open a post’s permalink/);
+	assert.match(empty.textContent, /Tap “Open post”/);
 	assert.equal(empty.hidden, false);
 	assert.equal(empty.querySelector('button').hidden, true);
 	toggle.click();
@@ -1368,6 +1368,35 @@ test('explains a filter with no matching visits and reads the latest history on 
 	toggle.click();
 	assert.equal(document.querySelector('#prologue-1').getAttribute('aria-hidden'), 'true');
 	assert.equal(document.querySelector('#prologue-2').getAttribute('aria-hidden'), 'false');
-	assert.equal(empty.hidden, true);
+	assert.equal(empty.hidden, false);
+	assert.match(empty.textContent, /1 visited post hidden/);
+	assert.equal(empty.querySelector('button').hidden, true);
+	dom.window.close();
+});
+
+
+test('makes the satellite-dish post’s individual page identifiable and reports its removal', async () => {
+	const { dom, window } = await boot({}, {
+		visitVisibility: 'filter',
+		postStartId: 1625,
+		beforeEval(win) {
+			win.document.querySelector('#prologue-1625').insertAdjacentHTML(
+				'afterbegin', '<h4><a class="thepermalink" href="/satellite-dish/" title="Permalink">Permalink</a></h4>'
+			);
+		}
+	});
+	const { document } = window;
+	const link = document.querySelector('#prologue-1625 .thepermalink');
+	const toggle = document.querySelector('.wp-seen-visited-controls button.wp-seen-visited-toggle');
+	assert.equal(link.textContent, 'Open post');
+	assert.equal(link.getAttribute('href'), '/satellite-dish/');
+	toggle.click();
+	assert.equal(link.closest('li').classList.contains('wp-seen-posts-is-hidden'), false);
+	assert.match(document.querySelector('.wp-seen-visited-empty').textContent, /Tap “Open post”/);
+
+	window.localStorage.setItem('wp_seen_posts_v1', JSON.stringify({ 1625: Math.floor(Date.now() / 1000) }));
+	window.dispatchEvent(new window.PageTransitionEvent('pageshow', { persisted: true }));
+	assert.equal(link.closest('li').classList.contains('wp-seen-posts-is-hidden'), true);
+	assert.equal(document.querySelector('.wp-seen-visited-count [role="status"]').textContent, '1 visited post hidden');
 	dom.window.close();
 });

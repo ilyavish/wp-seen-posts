@@ -669,3 +669,61 @@ body #main .wp-seen-visited-empty button.wp-seen-visited-toggle:hover {
 #main .wp-seen-visited-empty .wp-seen-visited-toggle[hidden] {
 	display: none;
 }
+
+/* Keep both toggle labels the same width and the toolbar in a single row on phones. */
+body #main .wp-seen-posts-actions button.wp-seen-visited-toggle {
+	box-sizing: border-box;
+	flex: none;
+	justify-content: center;
+	min-inline-size: 8.25rem;
+}
+
+#main .wp-seen-visited-empty:not([hidden]) {
+	box-sizing: border-box;
+	inset: auto;
+	margin: 0 0 0.6rem;
+	max-inline-size: 100%;
+	opacity: 1;
+	position: static;
+	transform: none;
+	white-space: normal;
+}
+
+#main .wp-seen-visited-empty.wp-seen-visited-count {
+	border: 0;
+	box-shadow: none;
+	font-size: 0.8rem;
+	justify-content: flex-end;
+	padding: 0;
+}
+
+@media (max-width: 600px) {
+	#main > .wp-seen-visited-controls .wp-seen-posts-actions {
+		display: flex;
+		gap: 0.4rem;
+	}
+
+	body #main .wp-seen-visited-controls .wp-seen-posts-actions > button:is(.wp-seen-posts-saved, .wp-seen-visited-toggle) {
+		box-sizing: border-box;
+		flex: none;
+		font-size: 0.8125rem;
+		justify-content: center;
+		min-block-size: 36px;
+		min-height: 36px;
+		min-inline-size: 8.25rem;
+		padding: 0.25rem 0.625rem;
+	}
+
+	body #main .wp-seen-visited-controls .wp-seen-posts-actions > .wp-seen-posts-reset {
+		background: transparent !important;
+		border: 0 !important;
+		font-size: 0.75rem;
+		margin-inline-start: auto;
+		min-height: 28px;
+		padding: 0.125rem 0.4rem;
+	}
+
+	#main > .wp-seen-visited-controls .wp-seen-posts-actions > :is(.wp-seen-posts-reset, .wp-seen-posts-streak)[hidden] {
+		display: none;
+	}
+}

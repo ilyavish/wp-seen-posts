@@ -712,8 +712,12 @@
 			if (feed.id) toggle.setAttribute('aria-controls', feed.id);
 		}
 		if (!singleOnly) actions.appendChild(toggle);
-		actions.appendChild(reset);
+		if (!visitFilter) actions.appendChild(reset);
 		if (window.WPSeenSaved) window.WPSeenSaved.mount(actions);
+		if (visitFilter) {
+			actions.appendChild(toggle);
+			actions.appendChild(reset);
+		}
 		controls.appendChild(actions);
 		achievements.appendChild(achievementsTitle);
 		achievements.appendChild(achievementsList);
@@ -721,7 +725,6 @@
 		controls.appendChild(achievements);
 		feed.insertAdjacentElement('beforebegin', controls);
 		if (gamification && typeof gamification.mount === 'function') gamification.mount(actions);
-		if (visitFilter) actions.appendChild(toggle);
 
 		var empty = document.createElement(visitFilter ? 'div' : 'p');
 		empty.className = 'wp-seen-posts-empty';
@@ -1029,11 +1032,18 @@
 					: 'M2 12s3.5-7 10-7 10 7 10 7-3.5 7-10 7-10-7-10-7ZM15 12a3 3 0 1 1-6 0 3 3 0 0 1 6 0Z');
 				var allLoadedVisited = !showSeen && cards.size > 0 && hiddenCardCount === cards.size;
 				var noneHidden = !showSeen && cards.size > 0 && hiddenCardCount === 0;
-				empty.hidden = !allLoadedVisited && !noneHidden;
+				var someHidden = !showSeen && hiddenCardCount > 0 && !allLoadedVisited;
+				empty.hidden = !allLoadedVisited && !noneHidden && !someHidden;
+				empty.classList.toggle('wp-seen-visited-count', someHidden);
 				reveal.hidden = !allLoadedVisited;
 				var message = feedExhausted ? config.i18n.visitedAll : config.i18n.visitedLoaded;
 				var announcement = allLoadedVisited ? (message || 'You’re all caught up here.') : '';
-				if (noneHidden) announcement = config.i18n.noVisitedHere || 'No visited posts here yet. Open a post’s permalink to record a visit.';
+				if (noneHidden) announcement = config.i18n.noVisitedHere || 'No visited posts here yet. Tap “Open post” to record a visit.';
+				if (someHidden) {
+					announcement = hiddenCardCount === 1
+						? (config.i18n.onePostHidden || '1 visited post hidden')
+						: (config.i18n.postsHidden || '%d visited posts hidden').replace('%d', String(hiddenCardCount));
+				}
 				if (emptyText.textContent !== announcement) emptyText.textContent = announcement;
 				return;
 			}
@@ -1280,6 +1290,14 @@
 				card.dataset.seenPostInitialized = 'true';
 				card.dataset.seenPostId = id;
 				cards.set(id, card);
+				if (visitFilter) {
+					var permalink = card.querySelector(':scope > h4 a.thepermalink');
+					if (permalink) {
+						var openPost = config.i18n.openPost || 'Open post';
+						permalink.textContent = openPost;
+						permalink.title = openPost;
+					}
+				}
 				/* Some P2 Read More renderers replace filtered content after WordPress
 				 * appended the server counter. Restore only genuinely missing markup. */
 				if (publicCounts && typeof publicCounts.ensure === 'function') publicCounts.ensure(card, id);
