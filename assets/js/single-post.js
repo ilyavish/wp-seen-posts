@@ -171,6 +171,12 @@
 			}
 		} catch (error) {}
 		recorded = true;
+		if (wasNew && config.early && typeof window.BroadcastChannel === 'function') {
+			try {
+				var visitChannel = new window.BroadcastChannel((config.storageKey || 'wp_seen_posts_v1') + ':changed');
+				try { visitChannel.postMessage(null); } finally { visitChannel.close(); }
+			} catch (error) {}
+		}
 		if (waitingForDocument) pendingVisit = { history: history, wasNew: wasNew, unlocked: unlocked };
 		else publishVisit(history, wasNew, unlocked);
 	}

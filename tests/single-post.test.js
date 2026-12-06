@@ -273,3 +273,27 @@ test('saves a visible post in the head before the feed can be restored by Back',
 	assert.ok(window.document.querySelector('.wp-seen-posts-single-status .wp-seen-posts-public-count-wrap'));
 	window.close();
 });
+
+test('sends a local visit signal as soon as the record is written in the head', () => {
+	const signals = [];
+	const { window } = new JSDOM(`<!doctype html><html><head>
+		<script>window.wpSeenSinglePostConfig = { postId: 1625, dwellTime: 0, early: true };</script>
+		<script>${tracker}</script>
+		</head><body></body></html>`, {
+		url: 'https://example.com/satellite-dish/',
+		runScripts: 'dangerously',
+		beforeParse(win) {
+			Object.defineProperty(win.document, 'visibilityState', { value: 'visible' });
+			win.BroadcastChannel = class {
+				constructor(name) { this.name = name; }
+				postMessage(message) {
+					assert.ok(JSON.parse(win.localStorage.getItem('wp_seen_posts_v1'))['1625']);
+					signals.push([this.name, message]);
+				}
+				close() { signals.push('closed'); }
+			};
+		}
+	});
+	assert.deepEqual(signals, [['wp_seen_posts_v1:changed', null], 'closed']);
+	window.close();
+});

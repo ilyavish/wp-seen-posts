@@ -1400,3 +1400,38 @@ test('makes the satellite-dish post’s individual page identifiable and reports
 	assert.equal(document.querySelector('.wp-seen-visited-count [role="status"]').textContent, '1 visited post hidden');
 	dom.window.close();
 });
+
+test('hides a newly visited post in the existing feed on notification or foreground return', async () => {
+	let channel;
+	const { dom, window } = await boot({}, {
+		visitVisibility: 'filter',
+		postStartId: 1625,
+		beforeEval(win) {
+			win.localStorage.setItem('wp_seen_posts_v1_hide_visited', '1');
+			win.BroadcastChannel = class {
+				constructor(name) {
+					assert.equal(name, 'wp_seen_posts_v1:changed');
+					channel = this;
+				}
+				close() { this.closed = true; }
+			};
+		}
+	});
+	const feed = window.document.querySelector('#postlist');
+	const post = feed.querySelector('#prologue-1625');
+	const otherPost = feed.querySelector('#prologue-1626');
+	const now = Math.floor(Date.now() / 1000);
+	window.localStorage.setItem('wp_seen_posts_v1', JSON.stringify({ 1625: now }));
+	channel.onmessage();
+	assert.equal(post.getAttribute('aria-hidden'), 'true');
+	assert.equal(otherPost.getAttribute('aria-hidden'), null);
+
+	window.dispatchEvent(new window.Event('pagehide'));
+	assert.equal(channel.closed, true);
+	window.localStorage.setItem('wp_seen_posts_v1', JSON.stringify({ 1625: now, 1626: now }));
+	window.dispatchEvent(new window.PageTransitionEvent('pageshow', { persisted: true }));
+	assert.equal(window.document.querySelector('#postlist'), feed);
+	assert.equal(otherPost.getAttribute('aria-hidden'), 'true');
+	assert.equal(channel.closed, undefined);
+	dom.window.close();
+});

@@ -123,8 +123,8 @@
 		var feed = adapter.feedContainer;
 		var storageKey = config.storageKey || 'wp_seen_posts_v1';
 		var preferenceKey = storageKey + '_hide_visited';
-		function readVisitPreference() {
-			try { return window.localStorage.getItem(preferenceKey) === '1'; } catch (error) { return false; }
+		function readVisitPreference(fallback) {
+			try { return window.localStorage.getItem(preferenceKey) === '1'; } catch (error) { return Boolean(fallback); }
 		}
 		var requiredVisibility = visibilityThreshold();
 		/* The head bootstrap already parsed storage; reuse it instead of blocking reload with a second parse. */
@@ -672,6 +672,32 @@
 				});
 				updateUi();
 			} else if (previousCount !== historyEntryCount) updateUi();
+		}
+
+		function syncVisitFilter() {
+			if (visitFilter) {
+				var show = !readVisitPreference(!showSeen);
+				if (show !== showSeen) {
+					showSeen = show;
+					cards.forEach(function (card, id) { applyCardVisibility(card, id); });
+				}
+			}
+			syncHistoryFromStorage();
+		}
+
+		var visitChannel = null;
+		function listenForVisits() {
+			if (visitChannel || !singleOnly || document.visibilityState !== 'visible' || typeof window.BroadcastChannel !== 'function') return;
+			try {
+				visitChannel = new window.BroadcastChannel(storageKey + ':changed');
+				visitChannel.onmessage = syncVisitFilter;
+			} catch (error) {}
+		}
+
+		function stopListeningForVisits() {
+			if (!visitChannel) return;
+			visitChannel.close();
+			visitChannel = null;
 		}
 
 		function scheduleHistoryWrite() {
@@ -1256,6 +1282,13 @@
 		}, { threshold: observerThresholds(requiredVisibility) });
 
 		document.addEventListener('visibilitychange', function () {
+			if (singleOnly) {
+				if (document.visibilityState === 'visible') {
+					listenForVisits();
+					syncVisitFilter();
+				} else stopListeningForVisits();
+				return;
+			}
 			if (document.visibilityState !== 'visible') {
 				flushHistory(false);
 				timers.forEach(function (timer) { window.clearTimeout(timer); });
@@ -1272,15 +1305,18 @@
 			});
 		});
 		window.addEventListener('storage', function (event) {
-			if (visitFilter && (event.key === preferenceKey || event.key === null)) {
-				showSeen = !readVisitPreference();
-				cards.forEach(function (card, id) { applyCardVisibility(card, id); });
-				updateUi();
+			if (singleOnly) {
+				if (event.key === storageKey || event.key === preferenceKey || event.key === null) syncVisitFilter();
+				return;
 			}
 			if (event.key !== storageKey && event.key !== null) return;
 			syncHistoryFromStorage(event.newValue);
 		});
-		window.addEventListener('pagehide', function () { flushHistory(false); });
+		window.addEventListener('pagehide', function () {
+			if (singleOnly) stopListeningForVisits();
+			else flushHistory(false);
+		});
+		if (singleOnly) window.addEventListener('focus', syncVisitFilter);
 
 		function initializePosts(posts) {
 			Array.prototype.forEach.call(posts || [], function (card) {
@@ -1354,7 +1390,10 @@
 
 		window.addEventListener('pageshow', function (event) {
 			// Back/forward cache can restore the old document with a busy button.
-			if (event.persisted && singleOnly) syncHistoryFromStorage();
+			if (singleOnly) {
+				listenForVisits();
+				syncVisitFilter();
+			}
 			if (event.persisted && openingSeenArchive) { openingSeenArchive = false; updateUi(); }
 		});
 
@@ -1438,6 +1477,7 @@
 			window.history.replaceState(window.history.state, '', cleanUrl.href);
 		}
 		initializePosts(adapter.posts);
+		listenForVisits();
 		if (singleOnly && typeof MutationObserver === 'function') {
 			new MutationObserver(function (records) {
 				var added = [];
