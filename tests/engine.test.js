@@ -1457,3 +1457,23 @@ test('scrolling records visible feed cards for the next Hide tap', async () => {
 	assert.deepEqual(Object.keys(JSON.parse(window.localStorage.getItem('wp_seen_posts_v1'))), ['1', '2']);
 	dom.window.close();
 });
+
+test('active visited filter hides the card only after it scrolls above the reader', async () => {
+	const { dom, window, observer } = await boot({}, { visitVisibility: 'filter' });
+	const doc = window.document;
+	const card = doc.querySelector('#prologue-1');
+	const toggle = doc.querySelector('.wp-seen-visited-toggle');
+	toggle.click();
+	observer.trigger(card, 0.8);
+	assert.equal(card.getAttribute('aria-hidden'), 'false');
+	assert.ok(observer.observed.has(card));
+	observer.trigger(card, 0.1, 25);
+	assert.equal(card.getAttribute('aria-hidden'), 'false');
+	observer.trigger(card, 0, -1);
+	assert.equal(card.getAttribute('aria-hidden'), 'true');
+	assert.equal(observer.observed.has(card), false);
+	assert.match(doc.querySelector('.wp-seen-visited-empty').textContent, /1 visited post hidden/);
+	toggle.click();
+	assert.equal(card.getAttribute('aria-hidden'), 'false');
+	dom.window.close();
+});
