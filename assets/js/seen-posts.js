@@ -6,9 +6,9 @@
 	var publicCounts = window.WPSeenPublicCounts;
 	var gamification = window.WPSeenGamification;
 	var visitVisibility = config.visitVisibility;
-	var singleOnly = visitVisibility === 'filter' || visitVisibility === 'show';
+	var visitMode = visitVisibility === 'filter' || visitVisibility === 'show';
 	var visitFilter = visitVisibility === 'filter';
-	if (!adapters || (!singleOnly && !('IntersectionObserver' in window))) return;
+	if (!adapters || (!visitMode && !('IntersectionObserver' in window))) return;
 	var timing = window.WPSeenPostsTiming;
 	if (!timing || typeof timing !== 'object') timing = {};
 	if (!timing.marks || typeof timing.marks !== 'object') timing.marks = {};
@@ -142,7 +142,7 @@
 		if (!Number.isFinite(reloadPreviewCount) || reloadPreviewCount < 0) reloadPreviewCount = 0;
 		reloadPreviewCount = Math.floor(reloadPreviewCount);
 		var initialPostIds = Array.prototype.map.call(adapter.posts || [], function (card) { return adapters.postId(card); }).filter(Boolean);
-		if (!singleOnly && initialPostIds.length && initialPostIds.every(function (id) { return historyAtLoad.has(id); })) {
+		if (!visitMode && initialPostIds.length && initialPostIds.every(function (id) { return historyAtLoad.has(id); })) {
 			initialPostIds.slice(0, reloadPreviewCount).forEach(function (id) { reloadPreviewIds.add(id); });
 		}
 		var sessionSeen = new Set();
@@ -150,7 +150,7 @@
 		var timers = new Map();
 		var seenCardCount = 0;
 		var hiddenCardCount = 0;
-		var showSeen = singleOnly ? !visitFilter || !readVisitPreference() : window.location.hash === '#wp-seen-all';
+		var showSeen = visitMode ? !visitFilter || !readVisitPreference() : window.location.hash === '#wp-seen-all';
 		var archiveStartUrl = normalizedPageUrl(config.archiveStartUrl || '');
 		var startedAtArchiveBeginning = !archiveStartUrl || normalizedPageUrl(window.location.href) === archiveStartUrl;
 		var archiveHasSkippedPages = false;
@@ -337,7 +337,7 @@
 		}
 
 		function isHiddenHistoryId(id) {
-			return historyAtLoad.has(id) || hiddenSessionSeen.has(id);
+			return (historyAtLoad.has(id) && (!visitFilter || !sessionSeen.has(id))) || hiddenSessionSeen.has(id);
 		}
 
 		function inspectArchiveHtml(response, actualUrl, html) {
@@ -661,13 +661,16 @@
 			} else storedHistory = readHistory();
 			history = mergeHistories(storedHistory, pendingHistory);
 			historyEntryCount = Object.keys(history).length;
-			if (singleOnly) {
+			if (visitMode) {
 				historyAtLoad = new Set(Object.keys(history));
 				cards.forEach(function (card, id) {
 					var seen = historyAtLoad.has(id);
 					if (seen && card.dataset.seenPostState !== 'seen') setSeen(card, id, true, true);
 					if (!seen && card.dataset.seenPostState === 'seen') {
 						seenCardCount -= 1;
+						sessionSeen.delete(id);
+						hiddenSessionSeen.delete(id);
+						if (observer) observer.observe(card);
 						card.dataset.seenPostState = 'unseen';
 						card.classList.remove('wp-seen-posts-is-seen');
 						if (publicCounts && typeof publicCounts.setPersonalState === 'function') publicCounts.setPersonalState(card, false);
@@ -691,7 +694,7 @@
 
 		var visitChannel = null;
 		function listenForVisits() {
-			if (visitChannel || !singleOnly || document.visibilityState !== 'visible' || typeof window.BroadcastChannel !== 'function') return;
+			if (visitChannel || !visitMode || document.visibilityState !== 'visible' || typeof window.BroadcastChannel !== 'function') return;
 			try {
 				visitChannel = new window.BroadcastChannel(storageKey + ':changed');
 				visitChannel.onmessage = syncVisitFilter;
@@ -712,7 +715,7 @@
 
 		var controls = document.createElement('div');
 		controls.className = 'wp-seen-posts-controls';
-		if (singleOnly) feed.classList.add('wp-seen-visited-feed');
+		if (visitMode) feed.classList.add('wp-seen-visited-feed');
 		if (visitFilter) controls.classList.add('wp-seen-visited-controls');
 		var actions = document.createElement('div');
 		actions.className = 'wp-seen-posts-actions';
@@ -741,7 +744,7 @@
 			toggle.classList.add('wp-seen-visited-toggle');
 			if (feed.id) toggle.setAttribute('aria-controls', feed.id);
 		}
-		if (!singleOnly) actions.appendChild(toggle);
+		if (!visitMode) actions.appendChild(toggle);
 		if (!visitFilter) actions.appendChild(reset);
 		if (window.WPSeenSaved) window.WPSeenSaved.mount(actions);
 		if (visitFilter) {
@@ -796,7 +799,7 @@
 		function shouldHide(id) {
 			if (showSeen) return false;
 			if (reloadPreviewIds.has(id)) return false;
-			return historyAtLoad.has(id) || hiddenSessionSeen.has(id);
+			return (historyAtLoad.has(id) && (!visitFilter || !sessionSeen.has(id))) || hiddenSessionSeen.has(id);
 		}
 
 		function updatePreviewMarker(card, id) {
@@ -1053,7 +1056,7 @@
 
 		function updateUi() {
 			updateAchievements();
-			if (singleOnly) {
+			if (visitMode) {
 				reset.hidden = historyEntryCount === 0;
 				if (!visitFilter) return;
 				visitLabel.textContent = showSeen ? (config.i18n.hideVisited || 'Hide visited') : showVisited;
@@ -1071,7 +1074,7 @@
 				if (noneHidden) {
 					announcement = visitStorageUnavailable
 						? (config.i18n.visitStorageUnavailable || 'This browser isn’t saving visit history. Posts will stay visible.')
-						: (config.i18n.noVisitedHere || 'No visited posts here yet. Tap “Open post” to record a visit.');
+						: (config.i18n.noVisitedHere || 'No visited posts here yet. Scroll through the feed to record visits.');
 				}
 				if (someHidden) {
 					announcement = hiddenCardCount === 1
@@ -1197,7 +1200,7 @@
 
 		function continueFeedIfNeeded() {
 			refreshFeedExhaustion();
-			if (!singleOnly) requestMoreIfAllHidden();
+			if (!visitMode) requestMoreIfAllHidden();
 		}
 
 		function applyWarmedPageAlias(detail) {
@@ -1258,7 +1261,7 @@
 			}
 			/* Existing browser history is never backfilled. Only the same new local
 			 * transition that marks this card Seen may enter the public batch. */
-			if (wasNew) {
+			if (wasNew && !visitFilter) {
 				var qualifies = true;
 				if (publicCounts && typeof publicCounts.queue === 'function') qualifies = publicCounts.queue(id) !== false;
 				if (qualifies && gamification && typeof gamification.recordSeen === 'function') {
@@ -1271,12 +1274,14 @@
 			if (!deferUi) updateUi();
 		}
 
-		var observer = singleOnly ? null : new IntersectionObserver(function (entries) {
+		var observer = visitVisibility === 'show' || !window.IntersectionObserver ? null : new IntersectionObserver(function (entries) {
 			entries.forEach(function (entry) {
 				var card = entry.target;
 				var id = card.dataset.seenPostId;
 				if (hasEnoughVisibility(entry, requiredVisibility) && document.visibilityState === 'visible') {
-					if (!timers.has(card)) {
+					if (visitFilter) {
+						if (card.dataset.seenPostState === 'unseen') setSeen(card, id, false);
+					} else if (!timers.has(card)) {
 						timers.set(card, window.setTimeout(function () {
 							timers.delete(card);
 							if (document.visibilityState === 'visible' && card.dataset.seenPostState === 'unseen') setSeen(card, id, false);
@@ -1290,11 +1295,14 @@
 		}, { threshold: observerThresholds(requiredVisibility) });
 
 		document.addEventListener('visibilitychange', function () {
-			if (singleOnly) {
+			if (visitMode) {
 				if (document.visibilityState === 'visible') {
 					listenForVisits();
 					syncVisitFilter();
-				} else stopListeningForVisits();
+				} else {
+					stopListeningForVisits();
+					flushHistory(false);
+				}
 				return;
 			}
 			if (document.visibilityState !== 'visible') {
@@ -1313,7 +1321,7 @@
 			});
 		});
 		window.addEventListener('storage', function (event) {
-			if (singleOnly) {
+			if (visitMode) {
 				if (event.key === storageKey || event.key === preferenceKey || event.key === null) syncVisitFilter();
 				return;
 			}
@@ -1321,10 +1329,10 @@
 			syncHistoryFromStorage(event.newValue);
 		});
 		window.addEventListener('pagehide', function () {
-			if (singleOnly) stopListeningForVisits();
-			else flushHistory(false);
+			if (visitMode) stopListeningForVisits();
+			flushHistory(false);
 		});
-		if (singleOnly) window.addEventListener('focus', syncVisitFilter);
+		if (visitMode) window.addEventListener('focus', syncVisitFilter);
 
 		function initializePosts(posts) {
 			Array.prototype.forEach.call(posts || [], function (card) {
@@ -1359,6 +1367,7 @@
 
 		function setShowSeen(value) {
 			if (visitFilter) {
+				if (!value) sessionSeen.forEach(function (id) { hiddenSessionSeen.add(id); });
 				showSeen = value;
 				try {
 					window.localStorage.setItem(preferenceKey, value ? '0' : '1');
@@ -1401,7 +1410,7 @@
 
 		window.addEventListener('pageshow', function (event) {
 			// Back/forward cache can restore the old document with a busy button.
-			if (singleOnly) {
+			if (visitMode) {
 				listenForVisits();
 				syncVisitFilter();
 			}
@@ -1433,7 +1442,7 @@
 			reloadPreviewIds.clear();
 			seenCardCount = 0;
 			hiddenCardCount = 0;
-			if (!singleOnly) showSeen = false;
+			if (!visitMode) showSeen = false;
 			setUnseenSearchActive(false);
 			cards.forEach(function (card) {
 				card.classList.remove('wp-seen-posts-is-seen', 'wp-seen-posts-is-hidden', 'wp-seen-posts-reload-preview');
@@ -1458,7 +1467,7 @@
 			var visibleBefore = stableVisibleCardCount();
 			initializePosts(event.detail.posts);
 			if (stableVisibleCardCount() > visibleBefore) markTiming('first_unseen_visible');
-			if (!singleOnly && !showSeen && !unseenSearchActive && stableVisibleCardCount() === visibleBefore) {
+			if (!visitMode && !showSeen && !unseenSearchActive && stableVisibleCardCount() === visibleBefore) {
 				startUnseenSearch('next-batch');
 			}
 			/* Wait until the companion loader finishes updating its controls, then skip an all-Seen page. */
@@ -1480,7 +1489,7 @@
 		});
 		window.addEventListener('load', function () { if (!infiniteReady) updateUi(); }, { once: true });
 
-		if (!singleOnly && showSeen) {
+		if (!visitMode && showSeen) {
 			reloadPreviewIds.clear();
 			// Consume the one-navigation mode; a later ordinary reload uses unseen mode.
 			var cleanUrl = new URL(window.location.href);
@@ -1489,7 +1498,7 @@
 		}
 		initializePosts(adapter.posts);
 		listenForVisits();
-		if (singleOnly && typeof MutationObserver === 'function') {
+		if (visitMode && typeof MutationObserver === 'function') {
 			new MutationObserver(function (records) {
 				var added = [];
 				records.forEach(function (record) {

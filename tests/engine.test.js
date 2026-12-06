@@ -1268,7 +1268,7 @@ test('button history total updates after cross-tab history changes',async()=>{
  assert.equal(window.document.querySelector('.wp-seen-posts-toggle').textContent,'Show seen (3)');window.close();
 });
 
-test('visited filtering defaults to visible and never tracks feed views or requests more pages', async () => {
+test('visited filtering defaults to visible and does not request more pages', async () => {
 	const now = Math.floor(Date.now() / 1000);
 	const { dom, window, observer, loadMoreClicks } = await boot({ 1: now, 2: now }, {
 		visitVisibility: 'filter',
@@ -1281,7 +1281,7 @@ test('visited filtering defaults to visible and never tracks feed views or reque
 	const toggle = document.querySelector('.wp-seen-visited-controls button.wp-seen-visited-toggle');
 	const first = document.querySelector('#prologue-1');
 	const empty = document.querySelector('.wp-seen-visited-empty');
-	assert.equal(observer, undefined);
+	assert.ok(observer);
 	assert.equal(toggle.textContent, 'Hide visited');
 	assert.equal(toggle.getAttribute('aria-controls'), 'postlist');
 	assert.ok(first.classList.contains('wp-seen-posts-is-seen'));
@@ -1358,7 +1358,7 @@ test('explains a filter with no matching visits and reads the latest history on 
 	const toggle = document.querySelector('.wp-seen-visited-controls button.wp-seen-visited-toggle');
 	const empty = document.querySelector('.wp-seen-visited-empty');
 	toggle.click();
-	assert.match(empty.textContent, /Tap “Open post”/);
+	assert.match(empty.textContent, /Scroll through the feed/);
 	assert.equal(empty.hidden, false);
 	assert.equal(empty.querySelector('button').hidden, true);
 	toggle.click();
@@ -1393,7 +1393,7 @@ test('makes the satellite-dish post’s individual page identifiable and reports
 	assert.equal(link.getAttribute('href'), '/satellite-dish/');
 	toggle.click();
 	assert.equal(link.closest('li').classList.contains('wp-seen-posts-is-hidden'), false);
-	assert.match(document.querySelector('.wp-seen-visited-empty').textContent, /Tap “Open post”/);
+	assert.match(document.querySelector('.wp-seen-visited-empty').textContent, /Scroll through the feed/);
 
 	window.localStorage.setItem('wp_seen_posts_v1', JSON.stringify({ 1625: Math.floor(Date.now() / 1000) }));
 	window.dispatchEvent(new window.PageTransitionEvent('pageshow', { persisted: true }));
@@ -1434,5 +1434,26 @@ test('hides a newly visited post in the existing feed on notification or foregro
 	assert.equal(window.document.querySelector('#postlist'), feed);
 	assert.equal(otherPost.getAttribute('aria-hidden'), 'true');
 	assert.equal(channel.closed, undefined);
+	dom.window.close();
+});
+
+test('scrolling records visible feed cards for the next Hide tap', async () => {
+	const { dom, window, observer } = await boot({}, { visitVisibility: 'filter' });
+	const doc = window.document;
+	const first = doc.querySelector('#prologue-1');
+	const next = doc.querySelector('#prologue-2');
+	const toggle = doc.querySelector('.wp-seen-visited-toggle');
+	observer.trigger(first, 0.65);
+	observer.trigger(next, 0.1);
+	toggle.click();
+	assert.equal(first.getAttribute('aria-hidden'), 'true');
+	assert.equal(next.classList.contains('wp-seen-posts-is-hidden'), false);
+	observer.trigger(next, 0.8);
+	assert.equal(next.getAttribute('aria-hidden'), 'false');
+	toggle.click();
+	toggle.click();
+	assert.equal(next.getAttribute('aria-hidden'), 'true');
+	await new Promise(resolve => window.setTimeout(resolve, 5));
+	assert.deepEqual(Object.keys(JSON.parse(window.localStorage.getItem('wp_seen_posts_v1'))), ['1', '2']);
 	dom.window.close();
 });
