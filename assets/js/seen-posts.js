@@ -1028,9 +1028,12 @@
 					? 'M3 3l18 18M10.6 10.6a2 2 0 0 0 2.8 2.8M9.3 5.4A9 9 0 0 1 12 5c5.5 0 9 4.3 10 7a12 12 0 0 1-2.1 3.2M6.1 6.1A12.8 12.8 0 0 0 2 12c1 2.7 4.5 7 10 7a9 9 0 0 0 5-1.5'
 					: 'M2 12s3.5-7 10-7 10 7 10 7-3.5 7-10 7-10-7-10-7ZM15 12a3 3 0 1 1-6 0 3 3 0 0 1 6 0Z');
 				var allLoadedVisited = !showSeen && cards.size > 0 && hiddenCardCount === cards.size;
-				empty.hidden = !allLoadedVisited;
+				var noneHidden = !showSeen && cards.size > 0 && hiddenCardCount === 0;
+				empty.hidden = !allLoadedVisited && !noneHidden;
+				reveal.hidden = !allLoadedVisited;
 				var message = feedExhausted ? config.i18n.visitedAll : config.i18n.visitedLoaded;
 				var announcement = allLoadedVisited ? (message || 'You’re all caught up here.') : '';
+				if (noneHidden) announcement = config.i18n.noVisitedHere || 'No visited posts here yet. Open a post’s permalink to record a visit.';
 				if (emptyText.textContent !== announcement) emptyText.textContent = announcement;
 				return;
 			}
@@ -1297,7 +1300,7 @@
 				showSeen = value;
 				try { window.localStorage.setItem(preferenceKey, value ? '0' : '1'); } catch (error) {}
 				cards.forEach(function (card, id) { applyCardVisibility(card, id); });
-				updateUi();
+				syncHistoryFromStorage();
 				return;
 			}
 			if (openingSeenArchive) return;

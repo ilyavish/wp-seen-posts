@@ -1350,3 +1350,24 @@ test('search always shows posts and blocked storage leaves the feed usable', asy
 	assert.equal(blocked.window.document.querySelectorAll('.wp-seen-posts-is-hidden').length, 0);
 	blocked.dom.window.close();
 });
+
+test('explains a filter with no matching visits and reads the latest history on toggle', async () => {
+	const { dom, window } = await boot({}, { visitVisibility: 'filter' });
+	const { document } = window;
+	const toggle = document.querySelector('.wp-seen-visited-controls button.wp-seen-visited-toggle');
+	const empty = document.querySelector('.wp-seen-visited-empty');
+	toggle.click();
+	assert.match(empty.textContent, /Open a post’s permalink/);
+	assert.equal(empty.hidden, false);
+	assert.equal(empty.querySelector('button').hidden, true);
+	toggle.click();
+	assert.equal(empty.hidden, true);
+
+	// Simulate a post visit whose storage event has not yet reached this page.
+	window.localStorage.setItem('wp_seen_posts_v1', JSON.stringify({ 1: Math.floor(Date.now() / 1000) }));
+	toggle.click();
+	assert.equal(document.querySelector('#prologue-1').getAttribute('aria-hidden'), 'true');
+	assert.equal(document.querySelector('#prologue-2').getAttribute('aria-hidden'), 'false');
+	assert.equal(empty.hidden, true);
+	dom.window.close();
+});

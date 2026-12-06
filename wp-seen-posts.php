@@ -3,7 +3,7 @@
  * Plugin Name:       WP Seen Posts
  * Plugin URI:        https://github.com/ilyavish/wp-seen-posts
  * Description:       Tracks Seen posts, anonymous public counters, Top Seen rankings, and first-party views/visitors analytics.
- * Version:           1.6.2
+ * Version:           1.6.3
  * Requires at least: 6.0
  * Requires PHP:      7.4
  * Author:            holdmyvodka.com
@@ -18,7 +18,7 @@ if ( ! defined( 'ABSPATH' ) ) {
 	exit;
 }
 
-const VERSION = '1.6.2';
+const VERSION = '1.6.3';
 const OPTION  = 'wp_seen_posts_selectors';
 const HOME_INDEX_TRANSIENT = 'wp_seen_posts_home_index_v1';
 
@@ -397,6 +397,9 @@ function enqueue_assets(): void {
 	}
 
 	$limits = history_limits();
+	$theme = wp_get_theme();
+	$style = strtolower( (string) $theme->get_stylesheet() );
+	$is_holdmyvodka = 'holdmyvodka-p2' === $style;
 	$initial_counts = $feed_view && isset( $wp_query->posts )
 		? Public_Counts::counts_for_posts( (array) $wp_query->posts )
 		: array();
@@ -453,7 +456,7 @@ function enqueue_assets(): void {
 				array(
 					'postId'        => get_queried_object_id(),
 					'storageKey'    => 'wp_seen_posts_v1',
-					'dwellTime'     => 1000,
+					'dwellTime'     => $is_holdmyvodka ? 0 : 1000,
 					'maxEntries'    => $limits['max_entries'],
 					'retentionDays' => $limits['retention_days'],
 					'badges'        => achievement_badges(),
@@ -467,9 +470,7 @@ function enqueue_assets(): void {
 		return;
 	}
 
-	$theme    = wp_get_theme();
 	$template = strtolower( (string) $theme->get_template() );
-	$style    = strtolower( (string) $theme->get_stylesheet() );
 	$theme_id = 'generic';
 
 	if ( 'p2' === $template || 'p2' === $style ) {
@@ -479,7 +480,7 @@ function enqueue_assets(): void {
 	}
 
 	// Use single-post history and optional visibility filtering on Hold My Vodka.
-	$visit_visibility = 'holdmyvodka-p2' === $style ? ( is_search() ? 'show' : 'filter' ) : '';
+	$visit_visibility = $is_holdmyvodka ? ( is_search() ? 'show' : 'filter' ) : '';
 	$current_page   = max( 1, (int) get_query_var( 'paged' ) );
 	$max_pages      = isset( $wp_query->max_num_pages ) ? max( 1, (int) $wp_query->max_num_pages ) : 1;
 	$has_more_pages = $current_page < $max_pages;
@@ -541,6 +542,7 @@ function enqueue_assets(): void {
 			'hideSeen'       => __( 'Hide seen', 'wp-seen-posts' ),
 			'hideVisited'    => __( 'Hide visited', 'wp-seen-posts' ),
 			'showVisited'    => __( 'Show visited', 'wp-seen-posts' ),
+			'noVisitedHere'  => __( 'No visited posts here yet. Open a post’s permalink to record a visit.', 'wp-seen-posts' ),
 			'visitedLoaded'  => __( 'You’ve visited all the posts loaded so far.', 'wp-seen-posts' ),
 			'visitedAll'     => __( 'You’re all caught up. You’ve visited every post here.', 'wp-seen-posts' ),
 			'openingSeen'    => __( 'Opening seen posts…', 'wp-seen-posts' ),

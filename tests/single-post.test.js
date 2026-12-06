@@ -229,3 +229,21 @@ test('does not unlock any retired badge on a 20th direct post', async () => {
 	assert.equal(recordedDetail().unlocked, '');
 	assert.equal(window.document.querySelector('.wp-seen-posts-unlock-toast'), null);
 });
+
+test('records a visible zero-dwell visit before the visitor can go back', async () => {
+	const { window, writes, recordedId } = await bootSingle({}, { dwellTime: 0 });
+	window.dispatchEvent(new window.Event('pagehide'));
+	assert.equal(recordedId(), '7');
+	assert.equal(writes(), 1);
+	assert.ok(JSON.parse(window.localStorage.getItem('wp_seen_posts_v1'))[7]);
+	window.close();
+});
+
+test('records a zero-dwell background tab only when it becomes visible', async () => {
+	const { window, setVisibility, writes, recordedId } = await bootSingle({}, { dwellTime: 0, visibility: 'hidden' });
+	assert.equal(writes(), 0);
+	setVisibility('visible');
+	assert.equal(recordedId(), '7');
+	assert.equal(writes(), 1);
+	window.close();
+});

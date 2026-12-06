@@ -665,3 +665,7 @@ body #main .wp-seen-visited-empty button.wp-seen-visited-toggle:hover {
 	flex-wrap: wrap;
 	gap: 0.5rem 1rem;
 }
+
+#main .wp-seen-visited-empty .wp-seen-visited-toggle[hidden] {
+	display: none;
+}

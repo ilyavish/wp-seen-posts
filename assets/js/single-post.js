@@ -191,7 +191,8 @@
 
 	function schedule() {
 		if (recorded || timer || document.visibilityState !== 'visible') return;
-		timer = window.setTimeout(recordPost, safeNumber(config.dwellTime, 1000));
+		if (config.dwellTime === 0) recordPost();
+		else timer = window.setTimeout(recordPost, safeNumber(config.dwellTime, 1000));
 	}
 
 	document.addEventListener('visibilitychange', function () {
