@@ -1282,18 +1282,19 @@ test('visited filtering defaults to visible and does not request more pages', as
 	const first = document.querySelector('#prologue-1');
 	const empty = document.querySelector('.wp-seen-visited-empty');
 	assert.ok(observer);
-	assert.equal(toggle.textContent, 'Hide visited');
+	assert.equal(toggle.textContent, 'Hide seen');
 	assert.equal(toggle.getAttribute('aria-controls'), 'postlist');
 	assert.ok(first.classList.contains('wp-seen-posts-is-seen'));
 	assert.equal(first.querySelector('.wp-seen-posts-card-status-new'), null);
 	assert.equal(first.getAttribute('aria-hidden'), 'false');
 	toggle.click();
-	assert.equal(toggle.textContent, 'Show visited');
+	assert.equal(toggle.textContent, 'Show seen');
 	assert.equal(first.getAttribute('aria-hidden'), 'true');
 	assert.equal(window.localStorage.getItem('wp_seen_posts_v1_hide_visited'), '1');
 	assert.equal(empty.hidden, false);
 	assert.equal(loadMoreClicks(), 0);
 	assert.equal(empty.querySelector('[role="status"]').textContent, '2 visited posts hidden. Load more to look for unseen posts.');
+	assert.equal(empty.querySelector('button').textContent, 'Show seen');
 	empty.querySelector('button').click();
 	assert.equal(document.activeElement, toggle);
 	assert.equal(first.getAttribute('aria-hidden'), 'false');
@@ -1351,9 +1352,9 @@ test('search always shows posts and blocked storage leaves the feed usable', asy
 		}
 	});
 	const toggle = blocked.window.document.querySelector('.wp-seen-visited-toggle');
-	assert.equal(toggle.textContent, 'Hide visited');
+	assert.equal(toggle.textContent, 'Hide seen');
 	toggle.click();
-	assert.equal(toggle.textContent, 'Show visited');
+	assert.equal(toggle.textContent, 'Show seen');
 	assert.equal(blocked.window.document.querySelectorAll('.wp-seen-posts-is-hidden').length, 0);
 	assert.match(blocked.window.document.querySelector('.wp-seen-visited-empty').textContent, /isn’t saving visit history/);
 	blocked.dom.window.close();
