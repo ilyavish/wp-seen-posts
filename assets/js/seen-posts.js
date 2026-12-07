@@ -1090,17 +1090,21 @@
 					var label = (config.i18n.hideNewlyViewed || 'Hide newly viewed (%d)').replace('%d', String(newlyViewed));
 					if (hideNew.textContent !== label) hideNew.textContent = label;
 				}
-				var message = feedExhausted ? config.i18n.visitedAll : config.i18n.visitedLoaded;
-				var announcement = allLoadedVisited ? (message || 'You’re all caught up here.') : '';
+				var announcement = '';
+				if (hiddenCardCount && !showSeen) {
+					announcement = hiddenCardCount === 1
+						? (config.i18n.onePostHidden || '1 visited post hidden')
+						: (config.i18n.postsHidden || '%d visited posts hidden').replace('%d', String(hiddenCardCount));
+					if (allLoadedVisited) {
+						announcement += '. ' + (feedExhausted
+							? (config.i18n.visitedAll || 'No unseen posts left in this feed.')
+							: (config.i18n.visitedLoaded || 'Load more to look for unseen posts.'));
+					}
+				}
 				if (noneHidden) {
 					announcement = visitStorageUnavailable
 						? (config.i18n.visitStorageUnavailable || 'This browser isn’t saving visit history. Posts will stay visible.')
 						: (config.i18n.noVisitedHere || 'No visited posts here yet. Scroll through the feed to record visits.');
-				}
-				if (someHidden) {
-					announcement = hiddenCardCount === 1
-						? (config.i18n.onePostHidden || '1 visited post hidden')
-						: (config.i18n.postsHidden || '%d visited posts hidden').replace('%d', String(hiddenCardCount));
 				}
 				if (newlyViewed && noneHidden) announcement = config.i18n.newlyViewedReady || 'Newly viewed posts are ready to hide.';
 				if (emptyText.textContent !== announcement) emptyText.textContent = announcement;

@@ -1292,6 +1292,7 @@ test('visited filtering defaults to visible and does not request more pages', as
 	assert.equal(window.localStorage.getItem('wp_seen_posts_v1_hide_visited'), '1');
 	assert.equal(empty.hidden, false);
 	assert.equal(loadMoreClicks(), 0);
+	assert.equal(empty.querySelector('[role="status"]').textContent, '2 visited posts hidden. Load more to look for unseen posts.');
 	empty.querySelector('button').click();
 	assert.equal(document.activeElement, toggle);
 	assert.equal(first.getAttribute('aria-hidden'), 'false');
@@ -1321,7 +1322,12 @@ test('a saved visited preference hides matching cards before paint and as they a
 	window.localStorage.setItem('wp_seen_posts_v1', JSON.stringify({ 1: now, 2: now, 3: now }));
 	window.dispatchEvent(new window.PageTransitionEvent('pageshow', { persisted: true }));
 	assert.equal(document.querySelector('#prologue-2').getAttribute('aria-hidden'), 'true');
-	assert.equal(document.querySelector('.wp-seen-visited-empty').hidden, false);
+	const empty = document.querySelector('.wp-seen-visited-empty');
+	assert.equal(empty.hidden, false);
+	feed.insertAdjacentHTML('beforeend', '<li id="prologue-4" class="post post-4">Unseen post</li>');
+	await Promise.resolve();
+	assert.equal(document.querySelector('#prologue-4').getAttribute('aria-hidden'), null);
+	assert.equal(empty.querySelector('[role="status"]').textContent, '3 visited posts hidden');
 	dom.window.close();
 });
 
