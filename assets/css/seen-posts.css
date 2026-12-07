@@ -728,3 +728,44 @@ body #main .wp-seen-posts-actions button.wp-seen-visited-toggle {
 		display: none;
 	}
 }
+
+.wp-seen-visited-marker {
+	display: none;
+	font-size: 0.72rem;
+	font-weight: 600;
+	opacity: 0.75;
+}
+.wp-seen-visited-feed > .wp-seen-posts-is-seen .wp-seen-visited-marker {
+	display: inline;
+	margin-inline-end: 0.4rem;
+}
+#main .wp-seen-visited-empty:not([hidden]) {
+	min-height: 40px;
+	column-gap: 0.5rem;
+}
+#main .wp-seen-visited-apply:not([hidden]) {
+	background: transparent;
+	border: 1px solid currentColor;
+	border-color: color-mix(in srgb, currentColor 45%, transparent);
+	border-radius: 22px;
+	box-shadow: none;
+	color: inherit;
+	cursor: pointer;
+	font: inherit;
+	font-size: 0.8rem;
+	min-height: 36px;
+	padding: 0.2rem 0.6rem;
+	white-space: nowrap;
+}
+#main .wp-seen-visited-apply[hidden] {
+	display: none;
+}
+@media (max-width: 600px) {
+	#main .wp-seen-visited-empty:has(.wp-seen-visited-apply:not([hidden])) [role="status"] {
+		position: absolute;
+		clip-path: inset(50%);
+		width: 1px;
+		height: 1px;
+		overflow: hidden;
+	}
+}

@@ -1444,6 +1444,7 @@ test('scrolling records visible feed cards for the next Hide tap', async () => {
 	const next = doc.querySelector('#prologue-2');
 	const toggle = doc.querySelector('.wp-seen-visited-toggle');
 	observer.trigger(first, 0.65);
+	assert.equal(first.querySelector('.wp-seen-visited-marker').textContent, 'Visited');
 	observer.trigger(next, 0.1);
 	toggle.click();
 	assert.equal(first.getAttribute('aria-hidden'), 'true');
@@ -1451,9 +1452,13 @@ test('scrolling records visible feed cards for the next Hide tap', async () => {
 	observer.trigger(next, 0.8);
 	observer.trigger(next, 0, -1);
 	assert.equal(next.getAttribute('aria-hidden'), 'false');
-	toggle.click();
-	toggle.click();
+	const hideNew = doc.querySelector('.wp-seen-visited-apply');
+	assert.equal(hideNew.textContent, 'Hide newly viewed (1)');
+	assert.equal(hideNew.hidden, false);
+	hideNew.click();
 	assert.equal(next.getAttribute('aria-hidden'), 'true');
+	assert.equal(hideNew.hidden, true);
+	assert.equal(doc.activeElement, toggle);
 	await new Promise(resolve => window.setTimeout(resolve, 5));
 	assert.deepEqual(Object.keys(JSON.parse(window.localStorage.getItem('wp_seen_posts_v1'))), ['1', '2']);
 	dom.window.close();
