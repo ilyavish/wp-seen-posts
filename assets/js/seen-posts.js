@@ -1300,15 +1300,40 @@
 				}
 			}
 			updatePreviewMarker(card, id);
-			if (observer) observer.unobserve(card);
+			if (observer && (!visitFilter || showSeen || fromHistory)) observer.unobserve(card);
 			applyCardVisibility(card, id);
 			if (!deferUi) updateUi();
+		}
+
+		function mediaIsPlaying(card) {
+			return Array.prototype.some.call(card.querySelectorAll('video, audio'), function (media) {
+				return !media.paused && !media.ended;
+			});
 		}
 
 		var observer = visitVisibility === 'show' || !window.IntersectionObserver ? null : new IntersectionObserver(function (entries) {
 			entries.forEach(function (entry) {
 				var card = entry.target;
 				var id = card.dataset.seenPostId;
+				if (visitFilter && card.dataset.seenPostState === 'seen') {
+					if (showSeen || hiddenSessionSeen.has(id)) {
+						observer.unobserve(card);
+						return;
+					}
+					if (entry.isIntersecting || document.visibilityState !== 'visible' || !card.isConnected ||
+						card.contains(document.activeElement) || mediaIsPlaying(card)) return;
+					var viewportHeight = window.innerHeight;
+					if (entry.boundingClientRect.top < viewportHeight) return;
+					var rect = card.getBoundingClientRect();
+					var remaining = document.documentElement.scrollHeight - window.scrollY - viewportHeight;
+					// Keep the visible content and scroll position intact, even close to the page end.
+					if (rect.top < viewportHeight || remaining < rect.height + 64) return;
+					hiddenSessionSeen.add(id);
+					applyCardVisibility(card, id);
+					observer.unobserve(card);
+					updateUi();
+					return;
+				}
 				if (hasEnoughVisibility(entry, requiredVisibility) && document.visibilityState === 'visible') {
 					if (visitFilter) {
 						if (card.dataset.seenPostState === 'unseen') setSeen(card, id, false);

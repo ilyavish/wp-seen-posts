@@ -65,7 +65,7 @@ async function boot(history = {}, options = {}) {
 				target: element,
 				isIntersecting: ratio > 0,
 				intersectionRatio: ratio,
-				boundingClientRect: { bottom, height },
+				boundingClientRect: { top: bottom - height, bottom, height },
 				intersectionRect: { height: visibleHeight }
 			}]);
 		}
@@ -1461,5 +1461,27 @@ test('scrolling records visible feed cards for the next Hide tap', async () => {
 	assert.equal(doc.activeElement, toggle);
 	await new Promise(resolve => window.setTimeout(resolve, 5));
 	assert.deepEqual(Object.keys(JSON.parse(window.localStorage.getItem('wp_seen_posts_v1'))), ['1', '2']);
+	dom.window.close();
+});
+
+
+test('the active filter only removes newly viewed cards safely below the viewport', async () => {
+	const { dom, window, observer } = await boot({}, { visitVisibility: 'filter' });
+	const doc = window.document;
+	const card = doc.querySelector('#prologue-1');
+	doc.querySelector('.wp-seen-visited-toggle').click();
+	observer.trigger(card, 0.8);
+	observer.trigger(card, 0, -1);
+	assert.equal(card.getAttribute('aria-hidden'), 'false');
+
+	const below = window.innerHeight + 1;
+	card.getBoundingClientRect = () => ({ top: below, height: 300 });
+	observer.trigger(card, 0, below + 300);
+	assert.equal(card.getAttribute('aria-hidden'), 'false', 'keep the card if hiding it could clamp scroll position');
+
+	Object.defineProperty(doc.documentElement, 'scrollHeight', { value: window.innerHeight + 500 });
+	observer.trigger(card, 0, below + 300);
+	assert.equal(card.getAttribute('aria-hidden'), 'true');
+	assert.ok(!observer.observed.has(card));
 	dom.window.close();
 });
