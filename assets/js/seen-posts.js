@@ -1269,15 +1269,6 @@
 			card.classList.add('wp-seen-posts-is-seen');
 			card.dataset.seenPostState = 'seen';
 			placePublicCounter(card);
-			if (visitFilter) {
-				var statusGroup = ensureCardStatus(card);
-				if (!statusGroup.querySelector('.wp-seen-visited-marker')) {
-					var marker = document.createElement('span');
-					marker.className = 'wp-seen-visited-marker';
-					marker.textContent = config.i18n.visitedMarker || 'Visited';
-					statusGroup.prepend(marker);
-				}
-			}
 			if (publicCounts && typeof publicCounts.setPersonalState === 'function') publicCounts.setPersonalState(card, true);
 			if (!fromHistory) {
 				if (!Object.prototype.hasOwnProperty.call(history, id)) {

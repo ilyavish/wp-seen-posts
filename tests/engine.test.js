@@ -1444,7 +1444,7 @@ test('scrolling records visible feed cards for the next Hide tap', async () => {
 	const next = doc.querySelector('#prologue-2');
 	const toggle = doc.querySelector('.wp-seen-visited-toggle');
 	observer.trigger(first, 0.65);
-	assert.equal(first.querySelector('.wp-seen-visited-marker').textContent, 'Visited');
+	assert.ok(first.classList.contains('wp-seen-posts-is-seen'));
 	observer.trigger(next, 0.1);
 	toggle.click();
 	assert.equal(first.getAttribute('aria-hidden'), 'true');
