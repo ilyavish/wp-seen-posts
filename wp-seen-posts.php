@@ -3,7 +3,7 @@
  * Plugin Name:       WP Seen Posts
  * Plugin URI:        https://github.com/ilyavish/wp-seen-posts
  * Description:       Tracks Seen posts, anonymous public counters, Top Seen rankings, and first-party views/visitors analytics.
- * Version:           1.6.19
+ * Version:           1.6.20
  * Requires at least: 6.0
  * Requires PHP:      7.4
  * Author:            holdmyvodka.com
@@ -18,7 +18,7 @@ if ( ! defined( 'ABSPATH' ) ) {
 	exit;
 }
 
-const VERSION = '1.6.19';
+const VERSION = '1.6.20';
 const OPTION  = 'wp_seen_posts_selectors';
 const HOME_INDEX_TRANSIENT = 'wp_seen_posts_home_index_v1';
 
@@ -535,6 +535,7 @@ function enqueue_assets(): void {
 		'archiveStartUrl'             => get_pagenum_link( 1, false ),
 		'threshold'                   => 0.5,
 		'dwellTime'                   => 1000,
+		'readingEndDwellTime'         => 600,
 		'reloadPreviewCount'          => 0,
 		'loadingMessageDelay'         => 400,
 		'previewLoadingDelay'         => 0,

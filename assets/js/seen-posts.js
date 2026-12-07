@@ -670,7 +670,7 @@
 						seenCardCount -= 1;
 						sessionSeen.delete(id);
 						hiddenSessionSeen.delete(id);
-						if (observer) observer.observe(card);
+						observeUnreadCard(card);
 						card.dataset.seenPostState = 'unseen';
 						card.classList.remove('wp-seen-posts-is-seen');
 						if (publicCounts && typeof publicCounts.setPersonalState === 'function') publicCounts.setPersonalState(card, false);
@@ -1267,6 +1267,24 @@
 			if (counter.parentElement !== statusGroup) statusGroup.insertBefore(counter, statusGroup.firstChild);
 		}
 
+		function observeUnreadCard(card) {
+			if (!observer) return;
+			if (!visitFilter) {
+				observer.observe(card);
+				return;
+			}
+			var end = card.querySelector(':scope > .wp-seen-reading-end');
+			if (!end) {
+				end = document.createElement('span');
+				end.className = 'wp-seen-reading-end';
+				end.setAttribute('aria-hidden', 'true');
+				card.appendChild(end);
+			}
+			card.classList.add('wp-seen-posts-position-context');
+			observer.unobserve(end);
+			observer.observe(end);
+		}
+
 		function setSeen(card, id, fromHistory, deferUi) {
 			var wasNew = false;
 			if (card.dataset.seenPostState !== 'seen') seenCardCount += 1;
@@ -1274,6 +1292,13 @@
 			card.dataset.seenPostState = 'seen';
 			placePublicCounter(card);
 			if (visitFilter) {
+				var end = card.querySelector(':scope > .wp-seen-reading-end');
+				if (end && observer) observer.unobserve(end);
+				if (timers.has(card)) {
+					window.clearTimeout(timers.get(card));
+					timers.delete(card);
+				}
+				if (observer && !showSeen && !fromHistory) observer.observe(card);
 				var statusGroup = ensureCardStatus(card);
 				if (!statusGroup.querySelector('.wp-seen-visited-marker')) {
 					var marker = document.createElement('span');
@@ -1317,8 +1342,26 @@
 
 		var observer = visitVisibility === 'show' || !window.IntersectionObserver ? null : new IntersectionObserver(function (entries) {
 			entries.forEach(function (entry) {
-				var card = entry.target;
+				var atReadingEnd = visitFilter && entry.target.classList.contains('wp-seen-reading-end');
+				var card = atReadingEnd ? entry.target.parentElement : entry.target;
+				if (!card) return;
 				var id = card.dataset.seenPostId;
+				if (atReadingEnd) {
+					if (entry.isIntersecting && entry.intersectionRatio >= 1 && document.visibilityState === 'visible') {
+						if (!timers.has(card) && card.dataset.seenPostState === 'unseen') {
+							timers.set(card, window.setTimeout(function () {
+								timers.delete(card);
+								if (card.isConnected && document.visibilityState === 'visible' && card.dataset.seenPostState === 'unseen') {
+									setSeen(card, id, false);
+								}
+							}, safeNumber(config.readingEndDwellTime, 600)));
+						}
+					} else if (timers.has(card)) {
+						window.clearTimeout(timers.get(card));
+						timers.delete(card);
+					}
+					return;
+				}
 				if (visitFilter && card.dataset.seenPostState === 'seen') {
 					if (showSeen || hiddenSessionSeen.has(id)) {
 						observer.unobserve(card);
@@ -1338,10 +1381,9 @@
 					updateUi();
 					return;
 				}
+				if (visitFilter) return;
 				if (hasEnoughVisibility(entry, requiredVisibility) && document.visibilityState === 'visible') {
-					if (visitFilter) {
-						if (card.dataset.seenPostState === 'unseen') setSeen(card, id, false);
-					} else if (!timers.has(card)) {
+					if (!timers.has(card)) {
 						timers.set(card, window.setTimeout(function () {
 							timers.delete(card);
 							if (document.visibilityState === 'visible' && card.dataset.seenPostState === 'unseen') setSeen(card, id, false);
@@ -1352,14 +1394,19 @@
 					timers.delete(card);
 				}
 			});
-		}, { threshold: observerThresholds(requiredVisibility) });
+		}, { threshold: visitFilter ? [0, 1] : observerThresholds(requiredVisibility) });
 
 		document.addEventListener('visibilitychange', function () {
 			if (visitMode) {
 				if (document.visibilityState === 'visible') {
 					listenForVisits();
 					syncVisitFilter();
+					if (visitFilter) cards.forEach(function (card) {
+						if (card.dataset.seenPostState === 'unseen') observeUnreadCard(card);
+					});
 				} else {
+					timers.forEach(function (timer) { window.clearTimeout(timer); });
+					timers.clear();
 					stopListeningForVisits();
 					flushHistory(false);
 				}
@@ -1419,7 +1466,7 @@
 					placePublicCounter(card);
 					card.dataset.seenPostState = 'unseen';
 					if (publicCounts && typeof publicCounts.setPersonalState === 'function') publicCounts.setPersonalState(card, false);
-					if (observer) observer.observe(card);
+					observeUnreadCard(card);
 				}
 			});
 			updateUi();
@@ -1514,7 +1561,7 @@
 				if (statusGroup && !statusGroup.querySelector('.wp-seen-posts-public-count-wrap')) statusGroup.remove();
 				if (card.querySelector(':scope > .wp-seen-posts-card-status')) card.classList.add('wp-seen-posts-position-context');
 				else card.classList.remove('wp-seen-posts-position-context');
-				if (observer) observer.observe(card);
+				observeUnreadCard(card);
 			});
 			updateUi();
 		});

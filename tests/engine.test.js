@@ -84,7 +84,7 @@ async function boot(history = {}, options = {}) {
 	if (options.gamification) window.WPSeenGamification = options.gamification;
 	window.wpSeenPostsConfig = {
 		theme: 'p2', selectors: {}, storageKey: 'wp_seen_posts_v1', threshold: 0.5,
-		dwellTime: 5, hasMorePages: options.hasMorePages ?? false, visitVisibility: options.visitVisibility,
+		dwellTime: 5, readingEndDwellTime: 5, hasMorePages: options.hasMorePages ?? false, visitVisibility: options.visitVisibility,
 		reloadPreviewCount: options.reloadPreviewCount ?? 1,
 		previewLoadingDelay: options.previewLoadingDelay ?? 1500,
 		unseenPrefetchPageLimit: options.unseenPrefetchPageLimit ?? 0,
@@ -1449,13 +1449,21 @@ test('scrolling records visible feed cards for the next Hide tap', async () => {
 	const first = doc.querySelector('#prologue-1');
 	const next = doc.querySelector('#prologue-2');
 	const toggle = doc.querySelector('.wp-seen-visited-toggle');
+	const end = first.querySelector('.wp-seen-reading-end');
 	observer.trigger(first, 0.65);
+	observer.trigger(end, 1);
+	observer.trigger(end, 0);
+	await new Promise(resolve => window.setTimeout(resolve, 10));
+	assert.equal(first.querySelector('.wp-seen-visited-marker'), null);
+	observer.trigger(end, 1);
+	await new Promise(resolve => window.setTimeout(resolve, 10));
 	assert.equal(first.querySelector('.wp-seen-visited-marker').textContent, 'Seen');
 	observer.trigger(next, 0.1);
 	toggle.click();
 	assert.equal(first.getAttribute('aria-hidden'), 'true');
 	assert.equal(next.classList.contains('wp-seen-posts-is-hidden'), false);
-	observer.trigger(next, 0.8);
+	observer.trigger(next.querySelector('.wp-seen-reading-end'), 1);
+	await new Promise(resolve => window.setTimeout(resolve, 10));
 	observer.trigger(next, 0, -1);
 	assert.equal(next.getAttribute('aria-hidden'), 'false');
 	const hideNew = doc.querySelector('.wp-seen-visited-apply');
@@ -1476,7 +1484,8 @@ test('the active filter only removes newly viewed cards safely below the viewpor
 	const doc = window.document;
 	const card = doc.querySelector('#prologue-1');
 	doc.querySelector('.wp-seen-visited-toggle').click();
-	observer.trigger(card, 0.8);
+	observer.trigger(card.querySelector('.wp-seen-reading-end'), 1);
+	await new Promise(resolve => window.setTimeout(resolve, 10));
 	observer.trigger(card, 0, -1);
 	assert.equal(card.getAttribute('aria-hidden'), 'false');
 
