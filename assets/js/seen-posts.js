@@ -778,16 +778,7 @@
 				toggle.focus();
 			});
 			empty.appendChild(reveal);
-			var hideNew = document.createElement('button');
-			hideNew.type = 'button';
-			hideNew.className = 'wp-seen-visited-apply';
-			hideNew.hidden = true;
-			if (feed.id) hideNew.setAttribute('aria-controls', feed.id);
-			hideNew.addEventListener('click', function () {
-				setShowSeen(false);
-				toggle.focus({ preventScroll: true });
-			});
-			empty.appendChild(hideNew);
+
 		}
 		emptyText.setAttribute('role', 'status');
 		emptyText.textContent = config.i18n.caughtUp;
@@ -1079,17 +1070,6 @@
 				empty.hidden = !allLoadedVisited && !noneHidden && !someHidden;
 				empty.classList.toggle('wp-seen-visited-count', someHidden);
 				reveal.hidden = !allLoadedVisited;
-				var newlyViewed = 0;
-				if (!showSeen) {
-					sessionSeen.forEach(function (id) {
-						if (!hiddenSessionSeen.has(id)) newlyViewed += 1;
-					});
-				}
-				hideNew.hidden = newlyViewed === 0;
-				if (newlyViewed) {
-					var label = (config.i18n.hideNewlyViewed || 'Hide newly viewed (%d)').replace('%d', String(newlyViewed));
-					if (hideNew.textContent !== label) hideNew.textContent = label;
-				}
 				var announcement = '';
 				if (hiddenCardCount && !showSeen) {
 					announcement = hiddenCardCount === 1
@@ -1106,7 +1086,7 @@
 						? (config.i18n.visitStorageUnavailable || 'This browser isn’t saving visit history. Posts will stay visible.')
 						: (config.i18n.noVisitedHere || 'No visited posts here yet. Scroll through the feed to record visits.');
 				}
-				if (newlyViewed && noneHidden) announcement = config.i18n.newlyViewedReady || 'Newly viewed posts are ready to hide.';
+				if (noneHidden && seenCardCount > 0) empty.hidden = true;
 				if (emptyText.textContent !== announcement) emptyText.textContent = announcement;
 				return;
 			}
@@ -1372,15 +1352,24 @@
 					if (entry.isIntersecting || document.visibilityState !== 'visible' || !card.isConnected ||
 						card.contains(document.activeElement) || mediaIsPlaying(card)) return;
 					var viewportHeight = window.innerHeight;
-					if (entry.boundingClientRect.top < viewportHeight) return;
+
 					var rect = card.getBoundingClientRect();
 					var remaining = document.documentElement.scrollHeight - window.scrollY - viewportHeight;
 					// Keep the visible content and scroll position intact, even close to the page end.
-					if (rect.top < viewportHeight || remaining < rect.height + 64) return;
+					var above = rect.height > 0 && rect.bottom <= 0;
+					if (!above && (rect.top < viewportHeight || remaining < rect.height + 64)) return;
+					var anchor = above && card.nextElementSibling;
+					while (anchor && !anchor.getClientRects().length) anchor = anchor.nextElementSibling;
+					if (above && !anchor) return;
+					var anchorTop = anchor && anchor.getBoundingClientRect().top;
 					hiddenSessionSeen.add(id);
 					applyCardVisibility(card, id);
 					observer.unobserve(card);
 					updateUi();
+					if (anchor) {
+						var shift = anchor.getBoundingClientRect().top - anchorTop;
+						if (shift) window.scrollBy({ top: shift, behavior: 'instant' });
+					}
 					return;
 				}
 				if (visitFilter) return;
