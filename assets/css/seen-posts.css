@@ -651,11 +651,6 @@ body #main .wp-seen-visited-empty button.wp-seen-visited-toggle:hover {
 	width: 1rem;
 }
 
-/* Tint the card surface while keeping text, controls, and media fully legible. */
-body #main #postlist.wp-seen-visited-feed > .wp-seen-posts-is-seen {
-	background-color: color-mix(in srgb, var(--hmv-surface, Canvas) 95%, currentColor);
-}
-
 #main .wp-seen-visited-empty:not([hidden]) {
 	align-items: center;
 	background: transparent;
@@ -730,6 +725,16 @@ body #main .wp-seen-posts-actions button.wp-seen-visited-toggle {
 	}
 }
 
+.wp-seen-visited-marker {
+	display: none;
+	font-size: 0.72rem;
+	font-weight: 600;
+	opacity: 0.75;
+}
+.wp-seen-visited-feed > .wp-seen-posts-is-seen .wp-seen-visited-marker {
+	display: inline;
+	margin-inline-end: 0.4rem;
+}
 #main .wp-seen-visited-empty:not([hidden]) {
 	min-height: 40px;
 	column-gap: 0.5rem;
