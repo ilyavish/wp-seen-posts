@@ -1466,7 +1466,7 @@ test('moves the same feed controls between the desktop sidebar and floating menu
 		visitVisibility: 'filter',
 		beforeEval(win) {
 			win.matchMedia = () => layout;
-			win.document.body.insertAdjacentHTML('afterbegin', '<nav id="p2-primary-navigation"><ul class="mobile-menu-widget-list"></ul></nav><aside id="sidebar"><ul></ul></aside>');
+			win.document.body.insertAdjacentHTML('afterbegin', '<nav id="p2-primary-navigation"></nav><aside id="sidebar"><ul></ul></aside>');
 			win.WPSeenSaved = { mount(actions) { actions.insertAdjacentHTML('afterbegin', '<button>Liked Posts</button>'); } };
 		}
 	});

@@ -757,10 +757,11 @@
 		achievements.appendChild(achievementsHint);
 		controls.appendChild(achievements);
 		feed.insertAdjacentElement('beforebegin', controls);
-		var mobileMenu = visitFilter && document.querySelector('#p2-primary-navigation .mobile-menu-widget-list');
+		var navigation = visitFilter && document.getElementById('p2-primary-navigation');
 		var sidebar = visitFilter && document.querySelector('#sidebar > ul');
 		var menuSlot;
-		if (mobileMenu && sidebar && typeof window.matchMedia === 'function') {
+		if (navigation && sidebar && typeof window.matchMedia === 'function') {
+			var mobileMenu = navigation.querySelector('.mobile-menu-widget-list');
 			var mobileLayout = window.matchMedia('(max-width: 1024px)');
 			menuSlot = document.createElement('li');
 			menuSlot.className = 'widget wp-seen-menu-slot';
@@ -768,6 +769,17 @@
 			actions.setAttribute('aria-label', config.i18n.feedControls || 'Feed controls');
 			menuSlot.appendChild(actions);
 			function placeMenuControls() {
+				if (mobileLayout.matches && !mobileMenu) {
+					var widgets = navigation.querySelector('.mobile-menu-widgets');
+					if (!widgets) {
+						widgets = document.createElement('div');
+						widgets.className = 'mobile-menu-widgets';
+						navigation.appendChild(widgets);
+					}
+					mobileMenu = document.createElement('ul');
+					mobileMenu.className = 'mobile-menu-widget-list';
+					widgets.appendChild(mobileMenu);
+				}
 				var target = mobileLayout.matches ? mobileMenu : sidebar;
 				if (menuSlot.parentElement !== target) target.prepend(menuSlot);
 			}
