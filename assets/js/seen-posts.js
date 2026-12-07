@@ -1300,12 +1300,14 @@
 				}
 				if (observer && !showSeen && !fromHistory) observer.observe(card);
 				var statusGroup = ensureCardStatus(card);
-				if (!statusGroup.querySelector('.wp-seen-visited-marker')) {
-					var marker = document.createElement('span');
+				var marker = statusGroup.querySelector('.wp-seen-visited-marker');
+				if (!marker) {
+					marker = document.createElement('span');
 					marker.className = 'wp-seen-visited-marker';
 					marker.textContent = config.i18n.seen || 'Seen';
 					statusGroup.prepend(marker);
 				}
+				marker.classList.toggle('wp-seen-visited-marker-new', !fromHistory);
 			}
 			if (publicCounts && typeof publicCounts.setPersonalState === 'function') publicCounts.setPersonalState(card, true);
 			if (!fromHistory) {

@@ -1285,6 +1285,7 @@ test('visited filtering defaults to visible and does not request more pages', as
 	assert.equal(toggle.textContent, 'Hide visited');
 	assert.equal(toggle.getAttribute('aria-controls'), 'postlist');
 	assert.ok(first.classList.contains('wp-seen-posts-is-seen'));
+	assert.equal(first.querySelector('.wp-seen-visited-marker-new'), null);
 	assert.equal(first.getAttribute('aria-hidden'), 'false');
 	toggle.click();
 	assert.equal(toggle.textContent, 'Show visited');
@@ -1457,7 +1458,7 @@ test('scrolling records visible feed cards for the next Hide tap', async () => {
 	assert.equal(first.querySelector('.wp-seen-visited-marker'), null);
 	observer.trigger(end, 1);
 	await new Promise(resolve => window.setTimeout(resolve, 10));
-	assert.equal(first.querySelector('.wp-seen-visited-marker').textContent, 'Seen');
+	assert.equal(first.querySelector('.wp-seen-visited-marker-new').textContent, 'Seen');
 	observer.trigger(next, 0.1);
 	toggle.click();
 	assert.equal(first.getAttribute('aria-hidden'), 'true');
