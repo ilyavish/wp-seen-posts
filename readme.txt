@@ -4,7 +4,7 @@ Tags: seen posts, unread, popular posts, analytics, p2
 Requires at least: 6.0
 Tested up to: 6.8
 Requires PHP: 7.4
-Stable tag: 1.6.13
+Stable tag: 1.6.14
 License: GPLv2 or later
 License URI: https://www.gnu.org/licenses/gpl-2.0.html
 
@@ -74,9 +74,9 @@ The supplied `posts` collection is initialized directly; the existing feed is no
 
 == Changelog ==
 
-= 1.6.13 =
+= 1.6.14 =
 
-* Move Hold My Vodka feed controls into the floating mobile menu and desktop sidebar.
+* Restore the Hold My Vodka controls above the feed.
 
 = 1.6.11 =
 
