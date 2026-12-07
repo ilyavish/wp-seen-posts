@@ -1458,3 +1458,29 @@ test('scrolling records visible feed cards for the next Hide tap', async () => {
 	assert.deepEqual(Object.keys(JSON.parse(window.localStorage.getItem('wp_seen_posts_v1'))), ['1', '2']);
 	dom.window.close();
 });
+
+test('moves the same feed controls between the desktop sidebar and floating menu', async () => {
+	let layoutChanged;
+	const layout = { matches: false, addEventListener(_, fn) { layoutChanged = fn; } };
+	const { dom, window } = await boot({ 1: Math.floor(Date.now() / 1000) }, {
+		visitVisibility: 'filter',
+		beforeEval(win) {
+			win.matchMedia = () => layout;
+			win.document.body.insertAdjacentHTML('afterbegin', '<nav id="p2-primary-navigation"><ul class="mobile-menu-widget-list"></ul></nav><aside id="sidebar"><ul></ul></aside>');
+			win.WPSeenSaved = { mount(actions) { actions.insertAdjacentHTML('afterbegin', '<button>Liked Posts</button>'); } };
+		}
+	});
+	const doc = window.document;
+	const slot = doc.querySelector('#sidebar > ul > .wp-seen-menu-slot');
+	assert.equal(slot.querySelectorAll('button').length, 3);
+	assert.equal(doc.querySelector('#main > .wp-seen-posts-controls button.wp-seen-visited-toggle'), null);
+	const toggle = slot.querySelector('.wp-seen-visited-toggle');
+	toggle.click();
+	layout.matches = true;
+	layoutChanged();
+	assert.equal(doc.querySelector('.mobile-menu-widget-list > .wp-seen-menu-slot'), slot);
+	assert.equal(toggle.textContent, 'Show visited');
+	toggle.click();
+	assert.equal(doc.querySelector('#prologue-1').getAttribute('aria-hidden'), 'false');
+	dom.window.close();
+});

@@ -757,7 +757,25 @@
 		achievements.appendChild(achievementsHint);
 		controls.appendChild(achievements);
 		feed.insertAdjacentElement('beforebegin', controls);
-		if (gamification && typeof gamification.mount === 'function') gamification.mount(actions);
+		var mobileMenu = visitFilter && document.querySelector('#p2-primary-navigation .mobile-menu-widget-list');
+		var sidebar = visitFilter && document.querySelector('#sidebar > ul');
+		var menuSlot;
+		if (mobileMenu && sidebar && typeof window.matchMedia === 'function') {
+			var mobileLayout = window.matchMedia('(max-width: 1024px)');
+			menuSlot = document.createElement('li');
+			menuSlot.className = 'widget wp-seen-menu-slot';
+			actions.setAttribute('role', 'group');
+			actions.setAttribute('aria-label', config.i18n.feedControls || 'Feed controls');
+			menuSlot.appendChild(actions);
+			function placeMenuControls() {
+				var target = mobileLayout.matches ? mobileMenu : sidebar;
+				if (menuSlot.parentElement !== target) target.prepend(menuSlot);
+			}
+			placeMenuControls();
+			if (mobileLayout.addEventListener) mobileLayout.addEventListener('change', placeMenuControls);
+			else mobileLayout.addListener(placeMenuControls);
+		}
+		if (gamification && typeof gamification.mount === 'function') gamification.mount(menuSlot ? controls : actions);
 
 		var empty = document.createElement(visitFilter ? 'div' : 'p');
 		empty.className = 'wp-seen-posts-empty';
@@ -775,7 +793,10 @@
 			if (feed.id) reveal.setAttribute('aria-controls', feed.id);
 			reveal.addEventListener('click', function () {
 				setShowSeen(true);
-				toggle.focus();
+				if (menuSlot) {
+					feed.setAttribute('tabindex', '-1');
+					feed.focus();
+				} else toggle.focus();
 			});
 			empty.appendChild(reveal);
 		}

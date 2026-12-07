@@ -133,7 +133,7 @@
  window.WPSeenSaved={mount:mount,getIds:function(){return ids(saved());}};
  window.addEventListener('storage',function(event){if(event.key===key || event.key===null){updateButtons();if(active)load(true);}});
  function init(){
-  var actions=document.querySelector('.wp-seen-posts-controls:not(.p2-seen-placeholder) .wp-seen-posts-actions');
+  var actions=document.querySelector('.wp-seen-menu-slot .wp-seen-posts-actions, .wp-seen-posts-controls:not(.p2-seen-placeholder) .wp-seen-posts-actions');
   if(actions)mount(actions);
   else if(window.wpSeenSinglePostConfig){var content=document.querySelector('#main .postcontent, article .entry-content, main');if(content){var row=element('div',null,'wp-saved-single');content.insertAdjacentElement('beforebegin',row);mount(row);}}
   if(location.hash==='#liked-posts' && document.getElementById('postlist')){openFeed(buttons[0]);window.history.replaceState(window.history.state,'',location.pathname+location.search);}
