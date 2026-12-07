@@ -737,13 +737,13 @@ body #main .wp-seen-posts-actions button.wp-seen-visited-toggle {
 }
 
 @media (prefers-reduced-motion: no-preference) {
-	.wp-seen-visited-feed > .wp-seen-posts-is-seen .wp-seen-visited-marker-new {
-		animation: wp-seen-marker-appear 360ms ease-out;
+	.wp-seen-visited-feed > .wp-seen-posts-is-seen .wp-seen-posts-card-status-new {
+		animation: wp-seen-card-status-appear 360ms ease-out;
 	}
 }
-@keyframes wp-seen-marker-appear {
-	from { opacity: 0; }
-	to { opacity: 0.75; }
+@keyframes wp-seen-card-status-appear {
+	from { opacity: 0.25; }
+	to { opacity: 1; }
 }
 #main .wp-seen-visited-empty:not([hidden]) {
 	min-height: 40px;

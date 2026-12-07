@@ -1307,7 +1307,7 @@
 					marker.textContent = config.i18n.seen || 'Seen';
 					statusGroup.prepend(marker);
 				}
-				marker.classList.toggle('wp-seen-visited-marker-new', !fromHistory);
+				statusGroup.classList.toggle('wp-seen-posts-card-status-new', !fromHistory);
 			}
 			if (publicCounts && typeof publicCounts.setPersonalState === 'function') publicCounts.setPersonalState(card, true);
 			if (!fromHistory) {
