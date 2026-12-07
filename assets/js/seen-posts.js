@@ -1269,7 +1269,7 @@
 				}
 			}
 			updatePreviewMarker(card, id);
-			if (observer && !(visitFilter && !showSeen && !fromHistory)) observer.unobserve(card);
+			if (observer) observer.unobserve(card);
 			applyCardVisibility(card, id);
 			if (!deferUi) updateUi();
 		}
@@ -1278,22 +1278,6 @@
 			entries.forEach(function (entry) {
 				var card = entry.target;
 				var id = card.dataset.seenPostId;
-				if (visitFilter && card.dataset.seenPostState === 'seen') {
-					if (!showSeen && !entry.isIntersecting && entry.boundingClientRect.bottom <= 0 &&
-						card.getBoundingClientRect().bottom <= 0 && !card.contains(document.activeElement) &&
-						!card.classList.contains('wp-seen-posts-is-hidden')) {
-						// Preserve the reading position in browsers without scroll anchoring.
-						var anchor = card.nextElementSibling || feed;
-						var before = anchor.getBoundingClientRect().bottom;
-						hiddenSessionSeen.add(id);
-						applyCardVisibility(card, id);
-						var shift = anchor.getBoundingClientRect().bottom - before;
-						if (shift) window.scrollBy({ top: shift, behavior: 'instant' });
-						updateUi();
-					}
-					if (showSeen || hiddenSessionSeen.has(id)) observer.unobserve(card);
-					return;
-				}
 				if (hasEnoughVisibility(entry, requiredVisibility) && document.visibilityState === 'visible') {
 					if (visitFilter) {
 						if (card.dataset.seenPostState === 'unseen') setSeen(card, id, false);
