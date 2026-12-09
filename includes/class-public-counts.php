@@ -22,10 +22,11 @@ final class Public_Counts {
 	public const REST_READ_ROUTE        = '/counts/read';
 	public const MAX_BATCH_SIZE         = 25;
 	public const DAILY_RETENTION_DAYS   = 400;
-	public const RANKING_MAX_LIMIT      = 10;
-	public const WEEKLY_HOT_LIMIT       = 7;
+	public const RANKING_MAX_LIMIT      = 30;
+	public const WEEKLY_HOT_LIMIT       = 3;
 	public const WEEKLY_HOT_MINIMUM     = 5;
-	public const WEEKLY_HOT_SKIP_NEWEST = 2;
+	public const WEEKLY_HOT_MIN_AGE_HOURS = 24;
+	public const WEEKLY_HOT_LEADER_RATIO  = 0.5;
 	public const CLEANUP_HOOK           = 'wp_seen_posts_prune_daily';
 	public const RENDER_PRIORITY        = PHP_INT_MAX;
 
@@ -388,59 +389,91 @@ final class Public_Counts {
 	}
 
 	/**
-	 * Return up to seven established posts that are genuinely hot this week.
+	 * Return up to three established posts that are genuinely hot this week.
 	 *
-	 * The objective widget ranking remains untouched. The small fire marker skips
-	 * the two newest posts so front-page exposure does not promote itself, and it
-	 * requires enough weekly Seen events to be meaningful.
+	 * The objective widget ranking remains untouched. Fire eligibility begins only
+	 * after a full day, stays close to the eligible weekly leader, and admits only
+	 * the strongest post from each publication date so upload batches do not all
+	 * receive the same scarce discovery signal.
 	 */
 	public static function weekly_hot_post_ids(): array {
 		if ( is_array( self::$weekly_hot_post_ids ) ) {
 			return self::$weekly_hot_post_ids;
 		}
 
-		$skip_newest = (int) apply_filters( 'wp_seen_posts_weekly_hot_skip_newest', self::WEEKLY_HOT_SKIP_NEWEST );
-		$skip_newest = max( 0, min( self::RANKING_MAX_LIMIT - self::WEEKLY_HOT_LIMIT, $skip_newest ) );
-		$minimum     = max( 1, (int) apply_filters( 'wp_seen_posts_weekly_hot_minimum', self::WEEKLY_HOT_MINIMUM ) );
-		$excluded    = $skip_newest > 0 && function_exists( 'get_posts' )
-			? array_map(
-				'absint',
-				(array) get_posts(
-					array(
-						'post_type'              => 'post',
-						'post_status'            => 'publish',
-						'posts_per_page'         => $skip_newest,
-						'orderby'                => array( 'date' => 'DESC', 'ID' => 'DESC' ),
-						'fields'                 => 'ids',
-						'no_found_rows'          => true,
-						'ignore_sticky_posts'    => true,
-						'update_post_meta_cache' => false,
-						'update_post_term_cache' => false,
-					)
+		$limit     = max( 1, min( self::WEEKLY_HOT_LIMIT, (int) apply_filters( 'wp_seen_posts_weekly_hot_limit', self::WEEKLY_HOT_LIMIT ) ) );
+		$minimum   = max( 1, (int) apply_filters( 'wp_seen_posts_weekly_hot_minimum', self::WEEKLY_HOT_MINIMUM ) );
+		$age_hours = max( 1, (int) apply_filters( 'wp_seen_posts_weekly_hot_min_age_hours', self::WEEKLY_HOT_MIN_AGE_HOURS ) );
+		$ratio     = (float) apply_filters( 'wp_seen_posts_weekly_hot_leader_ratio', self::WEEKLY_HOT_LEADER_RATIO );
+		$ratio     = max( 0.0, min( 1.0, $ratio ) );
+		$rows      = self::ranked_posts( 'week', self::RANKING_MAX_LIMIT );
+		$post_ids  = array_map(
+			static function ( array $row ): int {
+				return (int) $row['post_id'];
+			},
+			$rows
+		);
+		$posts     = $post_ids
+			? get_posts(
+				array(
+					'post_type'              => 'post',
+					'post_status'            => 'publish',
+					'post__in'               => $post_ids,
+					'orderby'                => 'post__in',
+					'posts_per_page'         => count( $post_ids ),
+					'no_found_rows'          => true,
+					'ignore_sticky_posts'    => true,
+					'update_post_meta_cache' => false,
+					'update_post_term_cache' => false,
+					'suppress_filters'       => false,
 				)
 			)
 			: array();
-		$rows        = array_values(
+		$cutoff    = current_datetime()->modify( '-' . $age_hours . ' hours' );
+		$dates     = array();
+		foreach ( $posts as $post ) {
+			$published = get_post_datetime( $post, 'date' );
+			if ( $published && $published <= $cutoff ) {
+				$dates[ (int) $post->ID ] = $published->format( 'Y-m-d' );
+			}
+		}
+
+		$eligible = array_values(
 			array_filter(
-				self::ranked_posts( 'week', self::RANKING_MAX_LIMIT ),
-				static function ( array $row ) use ( $excluded, $minimum ): bool {
-					return $row['seen_count'] >= $minimum && ! in_array( $row['post_id'], $excluded, true );
+				$rows,
+				static function ( array $row ) use ( $dates, $minimum ): bool {
+					return $row['seen_count'] >= $minimum && isset( $dates[ $row['post_id'] ] );
 				}
 			)
 		);
-		self::$weekly_hot_post_ids = array_map(
-			static function ( array $row ): int {
-				return $row['post_id'];
-			},
-			array_slice( $rows, 0, self::WEEKLY_HOT_LIMIT )
-		);
+		if ( ! $eligible ) {
+			self::$weekly_hot_post_ids = array();
+			return self::$weekly_hot_post_ids;
+		}
+
+		$relative_minimum = max( $minimum, (int) ceil( $eligible[0]['seen_count'] * $ratio ) );
+		$used_dates       = array();
+		$selected         = array();
+		foreach ( $eligible as $row ) {
+			$post_id = (int) $row['post_id'];
+			$date    = $dates[ $post_id ];
+			if ( $row['seen_count'] < $relative_minimum || isset( $used_dates[ $date ] ) ) {
+				continue;
+			}
+			$selected[]         = $post_id;
+			$used_dates[ $date ] = true;
+			if ( count( $selected ) >= $limit ) {
+				break;
+			}
+		}
+		self::$weekly_hot_post_ids = $selected;
 		return self::$weekly_hot_post_ids;
 	}
 
 	/**
 	 * Return published posts ranked by daily aggregate Seen counts.
 	 *
-	 * All result sizes share one ten-row cache per period, so the hot marker and
+	 * All result sizes share one bounded ranking cache per period, so the hot marker and
 	 * widget never repeat a ranking query during the same request or cache window.
 	 *
 	 * @return array<int,array{post_id:int,seen_count:int}>
@@ -451,7 +484,7 @@ final class Public_Counts {
 		$period = in_array( $period, array( 'today', 'week', 'month' ), true ) ? $period : 'week';
 		$limit  = max( 1, min( self::RANKING_MAX_LIMIT, $limit ) );
 		$range  = self::ranking_date_range( $period );
-		$key    = md5( implode( '|', array( $period, $range['start'], $range['end'] ) ) );
+		$key    = md5( implode( '|', array( 'v2', $period, $range['start'], $range['end'] ) ) );
 		if ( isset( self::$ranking_request_cache[ $key ] ) ) {
 			return array_slice( self::$ranking_request_cache[ $key ], 0, $limit );
 		}

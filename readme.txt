@@ -4,7 +4,7 @@ Tags: seen posts, unread, popular posts, analytics, p2
 Requires at least: 6.0
 Tested up to: 6.8
 Requires PHP: 7.4
-Stable tag: 1.4.6
+Stable tag: 1.6.24
 License: GPLv2 or later
 License URI: https://www.gnu.org/licenses/gpl-2.0.html
 
@@ -73,6 +73,117 @@ Infinite-scroll implementations may dispatch this event after appending posts:
 The supplied `posts` collection is initialized directly; the existing feed is not rescanned.
 
 == Changelog ==
+
+= 1.6.24 =
+
+* Automatically hide newly seen cards offscreen in either scroll direction.
+
+= 1.6.23 =
+
+* Use Hide seen and Show seen on the feed controls.
+
+= 1.6.22 =
+
+* Fade in Seen, the eye icon, and the view count together when a feed post is newly seen.
+
+= 1.6.21 =
+
+* Fade in new Seen labels when the browser allows motion.
+
+= 1.6.20 =
+
+* Mark a post Seen in the feed once the bottom of its card has been in view briefly.
+
+= 1.6.19 =
+
+* Report the number of visited posts hidden when the current feed is empty and point to more posts when available.
+
+= 1.6.18 =
+
+* While the visited filter is active, clear newly seen posts that leave below the screen when the reader scrolls back up.
+
+= 1.6.17 =
+
+* Identify viewed cards with a small Seen label and retain the normal card colors.
+
+= 1.6.15 =
+
+* Mark viewed feed cards and add a one-tap action to hide newly viewed posts.
+
+= 1.6.14 =
+
+* Restore the Hold My Vodka controls above the feed.
+
+= 1.6.11 =
+
+* Keep newly viewed posts in place while scrolling. Apply the updated visit history when the reader taps Hide visited.
+
+= 1.6.9 =
+
+* Count posts viewed while scrolling the Hold My Vodka feed. Hide visited applies immediately to posts already viewed.
+
+= 1.6.8 =
+
+* Recover unreadable local visit history on the next visit and explain when browser storage is unavailable.
+
+= 1.6.7 =
+
+* Refresh visited post visibility as soon as an open Hold My Vodka feed receives a visit or returns to the foreground.
+
+= 1.6.6 =
+
+* Keep the compact toolbar layout when the mobile theme stylesheet loads after the plugin stylesheet.
+
+= 1.6.5 =
+
+* Align compact mobile feed controls, show how many visited posts are hidden, and make the individual-post link easier to recognize.
+
+= 1.6.4 =
+
+* Save Hold My Vodka visits during page parsing so mobile readers can return to the feed before deferred scripts load.
+
+= 1.6.3 =
+
+* Record Hold My Vodka visits as soon as the individual post is visible. Refresh visit history when the feed filter is toggled and explain when there are no visited posts to hide.
+
+= 1.6.2 =
+
+* Add a persistent, local visited-post filter for Hold My Vodka feeds. New visits come from individual post pages, and search results always stay visible.
+
+= 1.6.1 =
+* Match State Approved to the same browser visitor profile as Liked Posts, even when signed in.
+* Verify only that profile’s historical like IDs, using the latest WP ULike vote state.
+* Restore earned badges quietly on visits; celebrate only a new unlock following a vote.
+
+= 1.6.1 =
+* State Approved: five distinct confirmed positive WP ULike votes, awarded permanently on the server.
+* Reuse reader identity and badge storage; private account backfill, no IP-based guest import.
+* Fix mobile badge descriptions escaping clipped scrolling containers.
+
+= 1.4.11 =
+* Show/Hide Seen now switches immediately in place when no archive pages were omitted, avoiding an unnecessary full-page reload.
+* If skipped pages require an archive restart, reveal loaded posts immediately and display an explicit busy button before navigation; block repeated taps and restore the button after a back-forward-cache return.
+* Add pressed-state styling, touch feedback, and accessible toggle/busy states without changing view-count registration.
+
+= 1.4.10 =
+* Remove the previously Seen preview from the default returning feed.
+* Reserve a compact loading area and show discovery feedback only after 400 ms; fetching starts immediately.
+* Display unseen results as they arrive and show caught-up feedback when discovery finishes without results.
+
+= 1.4.9 =
+* Start the exact indexed unseen-page fetch in the early head bootstrap, before ordinary render-blocking styles, and request it at high priority.
+* Keep browser-only timing marks for history preparation, target selection, network response, validation fallback, loader handoff, and the first visible unseen result.
+* Add anonymous-cache-safe archive post-ID response metadata in both a header and static HTML so indexed pages can be validated without parsing the complete document twice.
+* Preserve the existing full-document validation and sequential fallback when an older page cache omits the header or its post IDs no longer match.
+
+= 1.4.8 =
+* Make weekly fire a scarce discovery signal: at most three posts, at least 24 hours old, at least five weekly Seen events, and at least half the eligible leader's weekly total.
+* Select only the strongest qualifying post from each publication date so upload batches cannot fill the feed with consecutive fire markers.
+* Add qualified fire markers to the weekly Top Seen widget while preserving lifetime eye totals, and let its live refresh correct cached fire markers across the page.
+
+= 1.4.7 =
+* Treat an infinite-scroll page that contains only already-Seen posts as one unfinished Load More action, automatically continuing until new unseen content appears or the bounded search ends.
+* Track progress relative to the current Load More request so older visible cards cannot incorrectly terminate a Seen-only page skip.
 
 = 1.4.6 =
 * Keep unseen-discovery feedback visible through the complete automatic search and report partial results while more posts load.

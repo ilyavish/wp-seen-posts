@@ -228,7 +228,10 @@
 			var template = count === 1
 				? (config.labelSingular || 'Seen by %s visitor')
 				: (config.labelPlural || 'Seen by %s visitors');
-			return template.replace('%s', exactNumber(count));
+			var hot = node.dataset.weeklyHot === 'true'
+				? (config.weeklyHotLabel || 'Hot this week') + '. '
+				: '';
+			return hot + template.replace('%s', exactNumber(count));
 		}
 		return accessibleLabel(count, node);
 	}
@@ -250,11 +253,15 @@
 		return Number.isSafeInteger(count) && count >= 0 ? count : null;
 	}
 
-	function ensureHotMarker(node, id) {
-		var isHot = node.dataset.weeklyHot === 'true' || weeklyHotIds.has(id);
+	function ensureHotMarker(node, id, authoritative) {
+		var isHot = authoritative ? weeklyHotIds.has(id) : node.dataset.weeklyHot === 'true' || weeklyHotIds.has(id);
 		var marker = node.querySelector('.wp-seen-posts-weekly-hot');
 		node.dataset.weeklyHot = isHot ? 'true' : 'false';
-		if (!isHot || marker) return;
+		if (!isHot) {
+			if (marker) marker.remove();
+			return;
+		}
+		if (marker) return;
 		marker = document.createElement('span');
 		marker.className = 'wp-seen-posts-weekly-hot';
 		marker.setAttribute('aria-hidden', 'true');
@@ -324,6 +331,21 @@
 			node.title = label;
 		}
 	}
+
+	document.addEventListener('wpSeenWeeklyHotUpdated', function (event) {
+		var ids = event.detail && Array.isArray(event.detail.postIds) ? event.detail.postIds : [];
+		weeklyHotIds = new Set(ids.map(validId).filter(Boolean));
+		document.querySelectorAll(reconciledCounterSelector).forEach(function (node) {
+			var id = validId(node.dataset.seenPostId);
+			if (!id) return;
+			ensureHotMarker(node, id, true);
+			var count = parsedCount(node.dataset.seenCount);
+			if (count === null) return;
+			var label = counterLabel(count, node);
+			node.setAttribute('aria-label', label);
+			node.title = label;
+		});
+	});
 
 	function register(root) {
 		if (!root) return;

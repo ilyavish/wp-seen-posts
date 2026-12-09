@@ -27,8 +27,12 @@
 	display: inline-flex;
 	font: inherit;
 	font-weight: 600;
+	line-height: 1.3;
 	min-height: 44px;
 	padding: 0.35rem 0.8rem;
+	text-decoration: none;
+	touch-action: manipulation;
+	box-shadow: 0 1px 2px rgba(29, 35, 39, 0.12);
 }
 
 .wp-seen-posts-toggle { background: #f0f0f1; }
@@ -38,6 +42,21 @@
 	cursor: default;
 	opacity: 0.55;
 }
+
+#wrapper .wp-seen-posts-toggle[aria-pressed="true"],
+.wp-seen-posts-toggle[aria-pressed="true"] {
+	background: #e6eef5;
+	border-color: #60788d;
+	box-shadow: inset 0 1px 2px rgba(29, 35, 39, 0.12);
+}
+
+.wp-seen-posts-toggle:not(:disabled):active,
+.wp-seen-posts-reset:not(:disabled):active {
+	transform: translateY(1px);
+	box-shadow: inset 0 1px 3px rgba(29, 35, 39, 0.18);
+}
+
+.wp-seen-posts-toggle[aria-busy="true"] { cursor: progress; opacity: 1; }
 
 .wp-seen-posts-reset[hidden],
 .wp-seen-posts-achievements[hidden] {
@@ -306,6 +325,23 @@
 	z-index: 10000;
 }
 
+.wp-seen-posts-empty-reserved {
+	position: static;
+	transform: none;
+	box-sizing: border-box;
+	min-height: 64px;
+	margin: 0 0 1rem;
+	padding: 1rem;
+	max-width: 100%;
+	background: transparent;
+	color: #646970;
+	border: 0;
+	border-radius: 0;
+	box-shadow: none;
+	white-space: normal;
+}
+
+.wp-seen-posts-empty-pending { visibility: hidden; }
 .wp-seen-posts-empty[hidden] { display: none; }
 
 /* Automatic unseen discovery owns the loading state. Keep the companion
@@ -551,4 +587,173 @@
 		animation: none !important;
 		transition: none !important;
 	}
+}
+
+/* Liked Posts uses the same feed cards, fetched only when requested. */
+#wrapper .wp-seen-posts-saved,.wp-seen-posts-saved {
+ appearance:none;display:inline-flex;align-items:center;justify-content:center;min-height:44px;padding:.35rem .8rem;border:1px solid #8c8f94;border-radius:999px;background:#fff;color:#1d2327;font:inherit;font-weight:600;line-height:1.3;cursor:pointer;
+}
+.wp-saved-single{margin:0 0 1rem}
+#main .wp-liked-header{display:flex;align-items:center;justify-content:space-between;gap:16px;margin:0 0 12px}
+#main .wp-liked-header h2{font:700 22px/1.3 system-ui,sans-serif;margin:0;padding:0}
+#main .wp-liked-status{font:14px/1.5 system-ui,sans-serif;color:#59636c;margin:0 0 16px}
+#main .wp-liked-status:empty{display:none}
+.wp-liked-more{margin:16px 0}
+.wp-liked-active .wp-pfis-controls,.wp-liked-active .wp-pfis-pagination-fallback,.wp-liked-active #main .navigation,.wp-liked-active .wp-seen-posts-empty,.wp-liked-active .wp-seen-posts-toggle,.wp-liked-active .wp-seen-posts-reset{display:none!important}
+#wrapper .wp-seen-posts-saved[aria-pressed="true"]{background:#e7efff;border-color:#426ec4;color:#183f8c}
+#main .wp-liked-feed > li.post{display:block!important;visibility:visible!important}
+.wp-seen-posts-saved[hidden]{display:none!important}
+.wp-seen-posts-saved:focus-visible{outline:2px solid #2271b1;outline-offset:3px}
+@media(max-width:600px){.wp-seen-posts-actions .wp-seen-posts-saved{flex:1 0 100%;grid-column:1 / -1}.p2-seen-placeholder .wp-seen-posts-actions::after{content:"";display:block;grid-column:1 / -1;height:44px;order:0}.p2-seen-placeholder .wp-seen-posts-streak{order:1}}
+
+/* A tapped explanation lives outside the horizontally scrolling badge shelf. */
+body > .wp-seen-posts-achievement-tooltip.is-mobile-explanation {
+ position:fixed;top:auto;bottom:calc(.75rem + env(safe-area-inset-bottom, 0px));left:.75rem;right:.75rem;
+ box-sizing:border-box;width:auto;max-width:none;max-height:40vh;overflow:auto;
+ font-size:.8rem;opacity:1;visibility:visible;transform:none;z-index:100001;
+}
+
+/* Keep the feed filter aligned with the end of the existing actions row. */
+.wp-seen-visited-controls .wp-seen-posts-actions {
+	width: 100%;
+}
+
+.wp-seen-visited-controls .wp-seen-visited-toggle {
+	margin-inline-start: auto;
+}
+
+body #main .wp-seen-posts-actions button.wp-seen-visited-toggle,
+body #main .wp-seen-visited-empty button.wp-seen-visited-toggle {
+	background: transparent !important;
+	border-color: currentColor !important;
+	border-color: color-mix(in srgb, currentColor 45%, transparent) !important;
+	border-radius: 28px;
+	box-shadow: none !important;
+	color: inherit !important;
+	gap: 0.45rem;
+	text-shadow: none !important;
+	white-space: nowrap;
+}
+
+body #main .wp-seen-posts-actions button.wp-seen-visited-toggle:hover,
+body #main .wp-seen-visited-empty button.wp-seen-visited-toggle:hover {
+	background: color-mix(in srgb, currentColor 7%, transparent) !important;
+}
+
+.wp-seen-visited-toggle svg {
+	fill: none;
+	flex: 0 0 1rem;
+	height: 1rem;
+	stroke: currentColor;
+	stroke-linecap: round;
+	stroke-linejoin: round;
+	stroke-width: 1.8;
+	width: 1rem;
+}
+
+#main .wp-seen-visited-empty:not([hidden]) {
+	align-items: center;
+	background: transparent;
+	border-color: currentColor;
+	border-color: color-mix(in srgb, currentColor 25%, transparent);
+	color: inherit;
+	display: flex;
+	flex-wrap: wrap;
+	gap: 0.5rem 1rem;
+}
+
+#main .wp-seen-visited-empty .wp-seen-visited-toggle[hidden] {
+	display: none;
+}
+
+/* Keep both toggle labels the same width and the toolbar in a single row on phones. */
+body #main .wp-seen-posts-actions button.wp-seen-visited-toggle {
+	box-sizing: border-box;
+	flex: none;
+	justify-content: center;
+	min-inline-size: 8.25rem;
+}
+
+#main .wp-seen-visited-empty:not([hidden]) {
+	box-sizing: border-box;
+	inset: auto;
+	margin: 0 0 0.6rem;
+	max-inline-size: 100%;
+	opacity: 1;
+	position: static;
+	transform: none;
+	white-space: normal;
+}
+
+#main .wp-seen-visited-empty.wp-seen-visited-count {
+	border: 0;
+	box-shadow: none;
+	font-size: 0.8rem;
+	justify-content: flex-end;
+	padding: 0;
+}
+
+@media (max-width: 600px) {
+	body #main > .wp-seen-visited-controls .wp-seen-posts-actions {
+		display: flex;
+		gap: 0.4rem;
+	}
+
+	body #main .wp-seen-visited-controls .wp-seen-posts-actions > button:is(.wp-seen-posts-saved, .wp-seen-visited-toggle) {
+		box-sizing: border-box;
+		flex: none;
+		font-size: 0.8125rem;
+		justify-content: center;
+		min-block-size: 36px;
+		min-height: 36px;
+		min-inline-size: 8.25rem;
+		inline-size: auto;
+		padding: 0.25rem 0.625rem;
+	}
+
+	body #main .wp-seen-visited-controls .wp-seen-posts-actions > .wp-seen-posts-reset {
+		background: transparent !important;
+		border: 0 !important;
+		font-size: 0.75rem;
+		margin-inline-start: auto;
+		min-height: 28px;
+		padding: 0.125rem 0.4rem;
+	}
+
+	#main > .wp-seen-visited-controls .wp-seen-posts-actions > :is(.wp-seen-posts-reset, .wp-seen-posts-streak)[hidden] {
+		display: none;
+	}
+}
+
+.wp-seen-visited-marker {
+	display: none;
+	font-size: 0.72rem;
+	font-weight: 600;
+	opacity: 0.75;
+}
+.wp-seen-visited-feed > .wp-seen-posts-is-seen .wp-seen-visited-marker {
+	display: inline;
+	margin-inline-end: 0.4rem;
+}
+
+@media (prefers-reduced-motion: no-preference) {
+	.wp-seen-visited-feed > .wp-seen-posts-is-seen .wp-seen-posts-card-status-new {
+		animation: wp-seen-card-status-appear 360ms ease-out;
+	}
+}
+@keyframes wp-seen-card-status-appear {
+	from { opacity: 0.25; }
+	to { opacity: 1; }
+}
+#main .wp-seen-visited-empty:not([hidden]) {
+	min-height: 40px;
+	column-gap: 0.5rem;
+}
+.wp-seen-reading-end {
+	position: absolute;
+	inset-block-end: 1rem;
+	inset-inline-start: 50%;
+	width: 1px;
+	height: 1px;
+	pointer-events: none;
 }

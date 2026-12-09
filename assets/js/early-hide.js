@@ -1,12 +1,36 @@
 (function () {
 	'use strict';
 
+	var timing = window.WPSeenPostsTiming;
+	if (!timing || typeof timing !== 'object') timing = {};
+	if (!timing.marks || typeof timing.marks !== 'object') timing.marks = {};
+	if (!timing.details || typeof timing.details !== 'object') timing.details = {};
+	window.WPSeenPostsTiming = timing;
+
+	function timingNow() {
+		return window.performance && typeof window.performance.now === 'function'
+			? window.performance.now()
+			: Date.now();
+	}
+
+	function markTiming(name, detail) {
+		if (!Object.prototype.hasOwnProperty.call(timing.marks, name)) timing.marks[name] = timingNow();
+		if (detail && typeof detail === 'object') timing.details[name] = detail;
+		if (window.performance && typeof window.performance.mark === 'function') {
+			try { window.performance.mark('wp-seen-posts:' + name); } catch (error) {}
+		}
+	}
+
+	markTiming('early_script_started');
 	var config = window.wpSeenPostsEarlyConfig || {};
 	// One-navigation display mode; keep normal archive HTML/cache keys.
-	if (window.location.hash === '#wp-seen-all') return;
+	var visitFilter = config.visitVisibility === 'filter';
+	if (!visitFilter && window.location.hash === '#wp-seen-all') return;
 	var history;
 	try {
-		history = JSON.parse(window.localStorage.getItem(config.storageKey || 'wp_seen_posts_v1') || '{}');
+		var storageKey = config.storageKey || 'wp_seen_posts_v1';
+		if (visitFilter && window.localStorage.getItem(storageKey + '_hide_visited') !== '1') return;
+		history = JSON.parse(window.localStorage.getItem(storageKey) || '{}');
 	} catch (error) {
 		return;
 	}
@@ -29,6 +53,7 @@
 		validEntries.length = maxEntries;
 	}
 	var seenIds = new Set(validEntries.map(function (entry) { return entry[0]; }));
+	markTiming('history_ready', { count: seenIds.size });
 	if (!seenIds.size) return;
 	var targetWarm = null;
 
@@ -95,17 +120,21 @@
 			: Math.min(maxPages, Math.floor(indexedIds.length / pageSize) + 1);
 		var targetUrl = archivePageUrl(nextUrl, Math.max(currentPage + 1, targetPage));
 		if (!targetUrl) return;
+		markTiming('indexed_target_resolved', { page: Math.max(currentPage + 1, targetPage) });
+		markTiming('target_fetch_started');
 		var request = window.fetch(targetUrl, {
 			credentials: 'same-origin',
-			headers: { Accept: 'text/html' }
+			headers: { Accept: 'text/html' },
+			priority: 'high'
 		}).then(function (response) {
 			if (!response || !response.ok || typeof response.clone !== 'function') throw new Error('Early unseen-page warm-up failed.');
+			markTiming('target_response_received', { status: Number(response.status) || 200 });
 			return response;
 		});
-		request.catch(function () {});
+		request.catch(function () { markTiming('target_fetch_failed'); });
 		targetWarm = { requestedUrl: nextUrl, targetUrl: targetUrl, promise: request };
 	}
-	startTargetWarm();
+	if (!visitFilter) startTargetWarm();
 	var previewCount = Math.max(0, Math.floor(Number(config.previewCount) || 0));
 	var previewSelector = typeof config.previewSelector === 'string' ? config.previewSelector : '';
 	var previewCards = [];
@@ -141,10 +170,11 @@
 	}
 
 	function prehide(element) {
+		if (visitFilter && !element.matches(config.previewSelector)) return;
 		if (element.classList.contains('wp-seen-posts-prepreview') || element.classList.contains('wp-seen-posts-prehidden')) return;
 		var id = postId(element);
 		if (!id) return;
-		if (isPreviewCard(element)) {
+		if (!visitFilter && isPreviewCard(element)) {
 			if (!seenIds.has(id)) {
 				foundUnseenPreviewCard = true;
 				cancelPreview();
@@ -163,7 +193,8 @@
 	function scan(node) {
 		if (!node || node.nodeType !== 1) return;
 		prehide(node);
-		node.querySelectorAll('[id], [data-post-id], [class*="post-"], [class*="prologue-"]').forEach(prehide);
+		var selector = visitFilter ? config.previewSelector : '[id], [data-post-id], [class*="post-"], [class*="prologue-"]';
+		node.querySelectorAll(selector).forEach(prehide);
 	}
 
 	var observer = new MutationObserver(function (records) {

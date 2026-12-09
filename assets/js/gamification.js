@@ -144,6 +144,41 @@
 	}
 
 	var state = readState();
+	var voting = { likes: 0, earned: false };
+	var votingInFlight = false;
+	var votingAgain = false;
+	var votingAgainAnnounce = false;
+	function bridgeReader() {
+		document.cookie = 'wp_seen_reader=' + state.readerToken + '; Path=/; Max-Age=31536000; SameSite=Lax' + (window.location.protocol === 'https:' ? '; Secure' : '');
+	}
+	bridgeReader();
+
+	function refreshVoting(announce) {
+		announce = announce === true;
+		if (!config.votingEndpoint || typeof window.fetch !== 'function') return;
+		if (votingInFlight) { votingAgain = true; votingAgainAnnounce = votingAgainAnnounce || announce; return; }
+		bridgeReader();
+		votingInFlight = true;
+		var body = new URLSearchParams();
+		if (window.WPSeenSaved && window.WPSeenSaved.getIds) body.set('liked_ids', JSON.stringify(window.WPSeenSaved.getIds().slice(0, 500)));
+		window.fetch(config.votingEndpoint, { method: 'POST', credentials: 'same-origin', cache: 'no-store', body: body })
+			.then(function (response) { if (!response.ok) throw new Error('Progress unavailable'); return response.json(); })
+			.then(function (response) {
+				if (!response.success || !response.data) return;
+				voting = { likes: Math.min(5, positiveInteger(response.data.likes, 0)), earned: response.data.earned === true };
+				document.dispatchEvent(new window.CustomEvent('wpSeenPostsVotingUpdated', { detail: { announce: announce } }));
+			}).catch(function () {}).finally(function () {
+				votingInFlight = false;
+				if (votingAgain) { var nextAnnounce = votingAgainAnnounce; votingAgain = false; votingAgainAnnounce = false; refreshVoting(nextAnnounce); }
+			});
+	}
+	// UI notification only; the server has already recorded/awarded the vote.
+	document.addEventListener('WordpressUlikeCounterUpdated', function (event) {
+		var detail = event.detail, button = Array.isArray(detail) ? detail[0] : detail;
+		if (button && button.getAttribute && button.getAttribute('data-ulike-type') === 'post') refreshVoting(true);
+	});
+	if (document.readyState === 'complete') window.setTimeout(refreshVoting, 0);
+	else window.addEventListener('load', refreshVoting, { once: true });
 
 	function writeState() {
 		try { window.localStorage.setItem(storageKey, JSON.stringify(state)); } catch (error) {}
@@ -298,6 +333,7 @@
 	}
 
 	function isBadgeEarned(key) {
+		if (key === 'state_approved') return voting.earned;
 		return state.unlockedBadges.indexOf(String(key || '')) !== -1;
 	}
 
@@ -349,13 +385,14 @@
 	}
 
 	window.addEventListener('storage', function (event) {
-		if (event.key === storageKey && event.newValue) mergeIncoming(event.newValue);
+		if (event.key === storageKey && event.newValue) { mergeIncoming(event.newValue); bridgeReader(); refreshVoting(); }
 	});
 	if (document.readyState === 'loading') document.addEventListener('DOMContentLoaded', render, { once: true });
 	else render();
 
 	window.WPSeenGamification = {
 		getState: publicState,
+		getVotingProgress: function () { return { likes: voting.likes, earned: voting.earned }; },
 		isBadgeEarned: isBadgeEarned,
 		mount: mount,
 		recordSeen: recordSeen,

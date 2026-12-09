@@ -65,7 +65,7 @@ async function boot(history = {}, options = {}) {
 				target: element,
 				isIntersecting: ratio > 0,
 				intersectionRatio: ratio,
-				boundingClientRect: { bottom, height },
+				boundingClientRect: { top: bottom - height, bottom, height },
 				intersectionRect: { height: visibleHeight }
 			}]);
 		}
@@ -84,7 +84,7 @@ async function boot(history = {}, options = {}) {
 	if (options.gamification) window.WPSeenGamification = options.gamification;
 	window.wpSeenPostsConfig = {
 		theme: 'p2', selectors: {}, storageKey: 'wp_seen_posts_v1', threshold: 0.5,
-		dwellTime: 5, hasMorePages: options.hasMorePages ?? false,
+		dwellTime: 5, readingEndDwellTime: 5, hasMorePages: options.hasMorePages ?? false, visitVisibility: options.visitVisibility,
 		reloadPreviewCount: options.reloadPreviewCount ?? 1,
 		previewLoadingDelay: options.previewLoadingDelay ?? 1500,
 		unseenPrefetchPageLimit: options.unseenPrefetchPageLimit ?? 0,
@@ -1266,4 +1266,245 @@ test('button history total updates after cross-tab history changes',async()=>{
  window.document.dispatchEvent(new window.Event('visibilitychange'));
  window.dispatchEvent(new window.StorageEvent('storage',{key:'wp_seen_posts_v1',newValue:JSON.stringify({1:now,50:now,51:now})}));
  assert.equal(window.document.querySelector('.wp-seen-posts-toggle').textContent,'Show seen (3)');window.close();
+});
+
+test('visited filtering defaults to visible and does not request more pages', async () => {
+	const now = Math.floor(Date.now() / 1000);
+	const { dom, window, observer, loadMoreClicks } = await boot({ 1: now, 2: now }, {
+		visitVisibility: 'filter',
+		hasMorePages: true,
+		beforeEval(win) {
+			win.fetch = () => { assert.fail('The visibility filter called fetch'); };
+		}
+	});
+	const { document } = window;
+	const toggle = document.querySelector('.wp-seen-visited-controls button.wp-seen-visited-toggle');
+	const first = document.querySelector('#prologue-1');
+	const empty = document.querySelector('.wp-seen-visited-empty');
+	assert.ok(observer);
+	assert.equal(toggle.textContent, 'Hide seen');
+	assert.equal(toggle.getAttribute('aria-controls'), 'postlist');
+	assert.ok(first.classList.contains('wp-seen-posts-is-seen'));
+	assert.equal(first.querySelector('.wp-seen-posts-card-status-new'), null);
+	assert.equal(first.getAttribute('aria-hidden'), 'false');
+	toggle.click();
+	assert.equal(toggle.textContent, 'Show seen');
+	assert.equal(first.getAttribute('aria-hidden'), 'true');
+	assert.equal(window.localStorage.getItem('wp_seen_posts_v1_hide_visited'), '1');
+	assert.equal(empty.hidden, false);
+	assert.equal(loadMoreClicks(), 0);
+	assert.equal(empty.querySelector('[role="status"]').textContent, '2 visited posts hidden. Load more to look for unseen posts.');
+	assert.equal(empty.querySelector('button').textContent, 'Show seen');
+	empty.querySelector('button').click();
+	assert.equal(document.activeElement, toggle);
+	assert.equal(first.getAttribute('aria-hidden'), 'false');
+	assert.equal(window.localStorage.getItem('wp_seen_posts_v1_hide_visited'), '0');
+	dom.window.close();
+});
+
+test('a saved visited preference hides matching cards before paint and as they are appended', async () => {
+	const now = Math.floor(Date.now() / 1000);
+	const { dom, window } = await boot({ 1: now, 3: now }, {
+		visitVisibility: 'filter',
+		beforeEval(win) {
+			win.localStorage.setItem('wp_seen_posts_v1_hide_visited', '1');
+			win.wpSeenPostsEarlyConfig = { visitVisibility: 'filter', previewSelector: '#postlist > li.post' };
+			win.fetch = () => { assert.fail('The early filter called fetch'); };
+			win.eval(earlyHide);
+			assert.ok(win.document.querySelector('#prologue-1').classList.contains('wp-seen-posts-prehidden'));
+		}
+	});
+	const { document } = window;
+	const feed = document.querySelector('#postlist');
+	assert.equal(document.querySelector('#prologue-1').getAttribute('aria-hidden'), 'true');
+	assert.equal(document.querySelector('#prologue-2').getAttribute('aria-hidden'), null);
+	feed.insertAdjacentHTML('beforeend', '<li id="prologue-3" class="post post-3">Post 3</li>');
+	await Promise.resolve();
+	assert.equal(document.querySelector('#prologue-3').getAttribute('aria-hidden'), 'true');
+	window.localStorage.setItem('wp_seen_posts_v1', JSON.stringify({ 1: now, 2: now, 3: now }));
+	window.dispatchEvent(new window.PageTransitionEvent('pageshow', { persisted: true }));
+	assert.equal(document.querySelector('#prologue-2').getAttribute('aria-hidden'), 'true');
+	const empty = document.querySelector('.wp-seen-visited-empty');
+	assert.equal(empty.hidden, false);
+	feed.insertAdjacentHTML('beforeend', '<li id="prologue-4" class="post post-4">Unseen post</li>');
+	await Promise.resolve();
+	assert.equal(document.querySelector('#prologue-4').getAttribute('aria-hidden'), null);
+	assert.equal(empty.querySelector('[role="status"]').textContent, '3 visited posts hidden');
+	dom.window.close();
+});
+
+test('search always shows posts and blocked storage leaves the feed usable', async () => {
+	const now = Math.floor(Date.now() / 1000);
+	const search = await boot({ 1: now }, {
+		visitVisibility: 'show',
+		beforeEval(win) { win.localStorage.setItem('wp_seen_posts_v1_hide_visited', '1'); }
+	});
+	assert.equal(search.window.document.querySelector('.wp-seen-visited-toggle'), null);
+	assert.equal(search.window.document.querySelector('#prologue-1').getAttribute('aria-hidden'), 'false');
+	assert.equal(search.observer, undefined);
+	search.dom.window.close();
+
+	const blocked = await boot({}, {
+		visitVisibility: 'filter',
+		beforeEval(win) {
+			delete win.IntersectionObserver;
+			Object.defineProperty(win, 'localStorage', { get() { throw new Error('Storage blocked'); } });
+		}
+	});
+	const toggle = blocked.window.document.querySelector('.wp-seen-visited-toggle');
+	assert.equal(toggle.textContent, 'Hide seen');
+	toggle.click();
+	assert.equal(toggle.textContent, 'Show seen');
+	assert.equal(blocked.window.document.querySelectorAll('.wp-seen-posts-is-hidden').length, 0);
+	assert.match(blocked.window.document.querySelector('.wp-seen-visited-empty').textContent, /isn’t saving visit history/);
+	blocked.dom.window.close();
+});
+
+test('explains a filter with no matching visits and reads the latest history on toggle', async () => {
+	const { dom, window } = await boot({}, { visitVisibility: 'filter' });
+	const { document } = window;
+	const toggle = document.querySelector('.wp-seen-visited-controls button.wp-seen-visited-toggle');
+	const empty = document.querySelector('.wp-seen-visited-empty');
+	toggle.click();
+	assert.match(empty.textContent, /Scroll through the feed/);
+	assert.equal(empty.hidden, false);
+	assert.equal(empty.querySelector('button').hidden, true);
+	toggle.click();
+	assert.equal(empty.hidden, true);
+
+	// Simulate a post visit whose storage event has not yet reached this page.
+	window.localStorage.setItem('wp_seen_posts_v1', JSON.stringify({ 1: Math.floor(Date.now() / 1000) }));
+	toggle.click();
+	assert.equal(document.querySelector('#prologue-1').getAttribute('aria-hidden'), 'true');
+	assert.equal(document.querySelector('#prologue-2').getAttribute('aria-hidden'), 'false');
+	assert.equal(empty.hidden, false);
+	assert.match(empty.textContent, /1 visited post hidden/);
+	assert.equal(empty.querySelector('button').hidden, true);
+	dom.window.close();
+});
+
+
+test('makes the satellite-dish post’s individual page identifiable and reports its removal', async () => {
+	const { dom, window } = await boot({}, {
+		visitVisibility: 'filter',
+		postStartId: 1625,
+		beforeEval(win) {
+			win.document.querySelector('#prologue-1625').insertAdjacentHTML(
+				'afterbegin', '<h4><a class="thepermalink" href="/satellite-dish/" title="Permalink">Permalink</a></h4>'
+			);
+		}
+	});
+	const { document } = window;
+	const link = document.querySelector('#prologue-1625 .thepermalink');
+	const toggle = document.querySelector('.wp-seen-visited-controls button.wp-seen-visited-toggle');
+	assert.equal(link.textContent, 'Open post');
+	assert.equal(link.getAttribute('href'), '/satellite-dish/');
+	toggle.click();
+	assert.equal(link.closest('li').classList.contains('wp-seen-posts-is-hidden'), false);
+	assert.match(document.querySelector('.wp-seen-visited-empty').textContent, /Scroll through the feed/);
+
+	window.localStorage.setItem('wp_seen_posts_v1', JSON.stringify({ 1625: Math.floor(Date.now() / 1000) }));
+	window.dispatchEvent(new window.PageTransitionEvent('pageshow', { persisted: true }));
+	assert.equal(link.closest('li').classList.contains('wp-seen-posts-is-hidden'), true);
+	assert.equal(document.querySelector('.wp-seen-visited-count [role="status"]').textContent, '1 visited post hidden');
+	dom.window.close();
+});
+
+test('hides a newly visited post in the existing feed on notification or foreground return', async () => {
+	let channel;
+	const { dom, window } = await boot({}, {
+		visitVisibility: 'filter',
+		postStartId: 1625,
+		beforeEval(win) {
+			win.localStorage.setItem('wp_seen_posts_v1_hide_visited', '1');
+			win.BroadcastChannel = class {
+				constructor(name) {
+					assert.equal(name, 'wp_seen_posts_v1:changed');
+					channel = this;
+				}
+				close() { this.closed = true; }
+			};
+		}
+	});
+	const feed = window.document.querySelector('#postlist');
+	const post = feed.querySelector('#prologue-1625');
+	const otherPost = feed.querySelector('#prologue-1626');
+	const now = Math.floor(Date.now() / 1000);
+	window.localStorage.setItem('wp_seen_posts_v1', JSON.stringify({ 1625: now }));
+	channel.onmessage();
+	assert.equal(post.getAttribute('aria-hidden'), 'true');
+	assert.equal(otherPost.getAttribute('aria-hidden'), null);
+
+	window.dispatchEvent(new window.Event('pagehide'));
+	assert.equal(channel.closed, true);
+	window.localStorage.setItem('wp_seen_posts_v1', JSON.stringify({ 1625: now, 1626: now }));
+	window.dispatchEvent(new window.PageTransitionEvent('pageshow', { persisted: true }));
+	assert.equal(window.document.querySelector('#postlist'), feed);
+	assert.equal(otherPost.getAttribute('aria-hidden'), 'true');
+	assert.equal(channel.closed, undefined);
+	dom.window.close();
+});
+
+test('scrolling records visible feed cards for the next Hide tap', async () => {
+	const { dom, window, observer } = await boot({}, { visitVisibility: 'filter' });
+	const doc = window.document;
+	const first = doc.querySelector('#prologue-1');
+	const next = doc.querySelector('#prologue-2');
+	const toggle = doc.querySelector('.wp-seen-visited-toggle');
+	const end = first.querySelector('.wp-seen-reading-end');
+	observer.trigger(first, 0.65);
+	observer.trigger(end, 1);
+	observer.trigger(end, 0);
+	await new Promise(resolve => window.setTimeout(resolve, 10));
+	assert.equal(first.querySelector('.wp-seen-visited-marker'), null);
+	observer.trigger(end, 1);
+	await new Promise(resolve => window.setTimeout(resolve, 10));
+	const seenFooter = first.querySelector('.wp-seen-posts-card-status-new');
+	assert.equal(seenFooter.querySelector('.wp-seen-visited-marker').textContent, 'Seen');
+	assert.equal(seenFooter.querySelector('.wp-seen-posts-public-value').textContent, '9');
+	observer.trigger(next, 0.1);
+	toggle.click();
+	assert.equal(first.getAttribute('aria-hidden'), 'true');
+	assert.equal(next.classList.contains('wp-seen-posts-is-hidden'), false);
+	observer.trigger(next.querySelector('.wp-seen-reading-end'), 1);
+	await new Promise(resolve => window.setTimeout(resolve, 10));
+	observer.trigger(next, 0, -1);
+	assert.equal(next.getAttribute('aria-hidden'), 'false');
+	assert.equal(doc.querySelector('.wp-seen-visited-apply'), null);
+	const anchor = doc.createElement('li');
+	next.after(anchor);
+	anchor.getClientRects = () => [{}];
+	anchor.getBoundingClientRect = () => ({top: next.getAttribute('aria-hidden') === 'true' ? -290 : 10});
+	next.getBoundingClientRect = () => ({height: 300, bottom: -1, top: -301});
+	let correction;
+	window.scrollBy = options => { correction = options.top; };
+	observer.trigger(next, 0, -1);
+	assert.equal(next.getAttribute('aria-hidden'), 'true');
+	assert.equal(correction, -300);
+	await new Promise(resolve => window.setTimeout(resolve, 5));
+	assert.deepEqual(Object.keys(JSON.parse(window.localStorage.getItem('wp_seen_posts_v1'))), ['1', '2']);
+	dom.window.close();
+});
+
+
+test('the active filter only removes newly viewed cards safely below the viewport', async () => {
+	const { dom, window, observer } = await boot({}, { visitVisibility: 'filter' });
+	const doc = window.document;
+	const card = doc.querySelector('#prologue-1');
+	doc.querySelector('.wp-seen-visited-toggle').click();
+	observer.trigger(card.querySelector('.wp-seen-reading-end'), 1);
+	await new Promise(resolve => window.setTimeout(resolve, 10));
+	observer.trigger(card, 0, -1);
+	assert.equal(card.getAttribute('aria-hidden'), 'false');
+
+	const below = window.innerHeight + 1;
+	card.getBoundingClientRect = () => ({ top: below, height: 300 });
+	observer.trigger(card, 0, below + 300);
+	assert.equal(card.getAttribute('aria-hidden'), 'false', 'keep the card if hiding it could clamp scroll position');
+
+	Object.defineProperty(doc.documentElement, 'scrollHeight', { value: window.innerHeight + 500 });
+	observer.trigger(card, 0, below + 300);
+	assert.equal(card.getAttribute('aria-hidden'), 'true');
+	assert.ok(!observer.observed.has(card));
+	dom.window.close();
 });

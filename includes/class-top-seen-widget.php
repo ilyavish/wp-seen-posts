@@ -61,7 +61,12 @@ final class Top_Seen_Widget extends \WP_Widget {
 		$widget = new self();
 		ob_start();
 		$widget->render_content( array( 'before_widget' => '', 'after_widget' => '', 'before_title' => '', 'after_title' => '' ), $settings );
-		$response = rest_ensure_response( array( 'html' => ob_get_clean() ) );
+		$response = rest_ensure_response(
+			array(
+				'html'                => ob_get_clean(),
+				'weekly_hot_post_ids' => Public_Counts::weekly_hot_post_ids(),
+			)
+		);
 		$response->header( 'Cache-Control', 'no-store, max-age=0' );
 		return $response;
 	}
@@ -103,6 +108,7 @@ final class Top_Seen_Widget extends \WP_Widget {
 			return;
 		}
 		$lifetime_counts = Public_Counts::counts_for_posts( $posts );
+		$weekly_hot_ids  = 'week' === $settings['period'] ? Public_Counts::weekly_hot_post_ids() : array();
 
 		$scores = array();
 		foreach ( $rows as $row ) {
@@ -132,7 +138,7 @@ final class Top_Seen_Widget extends \WP_Widget {
 			/* The period total determines rank. The visible eye uses the same
 			 * lifetime total as the destination article, avoiding a false mismatch. */
 			$lifetime_count = isset( $lifetime_counts[ $post_id ] ) ? (int) $lifetime_counts[ $post_id ] : 0;
-			$this->render_item( $post, $lifetime_count, $settings );
+			$this->render_item( $post, $lifetime_count, $settings, in_array( $post_id, $weekly_hot_ids, true ) );
 		}
 
 		echo '</ul>';
@@ -219,11 +225,11 @@ final class Top_Seen_Widget extends \WP_Widget {
 	}
 
 	/** Render one ranked post link. */
-	private function render_item( \WP_Post $post, int $seen_count, array $settings ): void {
+	private function render_item( \WP_Post $post, int $seen_count, array $settings, bool $is_hot ): void {
 		$title       = get_the_title( $post );
 		$url         = get_permalink( $post );
 		$show_image  = 'text' !== $settings['display'];
-		$count_label = self::count_label( $seen_count );
+		$count_label = ( $is_hot ? __( 'Hot this week', 'wp-seen-posts' ) . '. ' : '' ) . self::count_label( $seen_count );
 		?>
 		<li class="wp-seen-posts-top-item">
 			<a class="wp-seen-posts-top-link" href="<?php echo esc_url( $url ); ?>">
@@ -240,7 +246,8 @@ final class Top_Seen_Widget extends \WP_Widget {
 				<?php endif; ?>
 				<span class="wp-seen-posts-top-copy">
 					<span class="wp-seen-posts-top-title"><?php echo esc_html( $title ); ?></span>
-					<span class="wp-seen-posts-top-count" data-seen-post-id="<?php echo esc_attr( (string) $post->ID ); ?>" data-seen-count="<?php echo esc_attr( (string) $seen_count ); ?>" aria-label="<?php echo esc_attr( $count_label ); ?>" title="<?php echo esc_attr( $count_label ); ?>">
+					<span class="wp-seen-posts-top-count" data-seen-post-id="<?php echo esc_attr( (string) $post->ID ); ?>" data-seen-count="<?php echo esc_attr( (string) $seen_count ); ?>" data-weekly-hot="<?php echo $is_hot ? 'true' : 'false'; ?>" aria-label="<?php echo esc_attr( $count_label ); ?>" title="<?php echo esc_attr( $count_label ); ?>">
+						<?php if ( $is_hot ) : ?><span class="wp-seen-posts-weekly-hot" aria-hidden="true">🔥</span><?php endif; ?>
 						<?php echo Public_Counts::eye_svg_markup(); // phpcs:ignore WordPress.Security.EscapeOutput.OutputNotEscaped ?>
 						<span class="wp-seen-posts-public-value" aria-hidden="true"><?php echo esc_html( Public_Counts::format_compact( $seen_count ) ); ?></span>
 					</span>
